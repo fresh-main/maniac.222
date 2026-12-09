@@ -1,0 +1,66 @@
+package com.maniac.mod.net;
+
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.minecraft.network.RegistryByteBuf;
+import net.minecraft.network.codec.PacketCodec;
+import net.minecraft.network.packet.CustomPayload;
+import net.minecraft.util.Identifier;
+
+public final class Net {
+    private Net() {}
+
+    /** Full HUD state, sent every 5 ticks to players in a match. */
+    public record Hud(byte phase, byte role, float hp, float maxHp, int stamina, int maxStamina,
+                      int timeLeft, int huntLeft, int objectives, String objectiveText,
+                      int holdProgress, String holdLabel, byte heartbeat, int abilityCd,
+                      int camIndex, int camTime, byte flags) implements CustomPayload {
+        public static final Id<Hud> ID = new Id<>(Identifier.of("maniac", "hud"));
+        public static final PacketCodec<RegistryByteBuf, Hud> CODEC = PacketCodec.of(Hud::write, Hud::read);
+        void write(RegistryByteBuf b) {
+            b.writeByte(phase); b.writeByte(role); b.writeFloat(hp); b.writeFloat(maxHp);
+            b.writeVarInt(stamina); b.writeVarInt(maxStamina); b.writeVarInt(timeLeft); b.writeVarInt(huntLeft);
+            b.writeVarInt(objectives); b.writeString(objectiveText); b.writeVarInt(holdProgress); b.writeString(holdLabel);
+            b.writeByte(heartbeat); b.writeVarInt(abilityCd); b.writeVarInt(camIndex); b.writeVarInt(camTime); b.writeByte(flags);
+        }
+        static Hud read(RegistryByteBuf b) {
+            return new Hud(b.readByte(), b.readByte(), b.readFloat(), b.readFloat(), b.readVarInt(), b.readVarInt(),
+                    b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readString(), b.readVarInt(), b.readString(),
+                    b.readByte(), b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readByte());
+        }
+        @Override public Id<? extends CustomPayload> getId() { return ID; }
+    }
+
+    /** Toast notification (replaces actionbar spam). style: 0 info, 1 good, 2 bad, 3 warn, 4 big banner */
+    public record Notice(String text, byte style) implements CustomPayload {
+        public static final Id<Notice> ID = new Id<>(Identifier.of("maniac", "notice"));
+        public static final PacketCodec<RegistryByteBuf, Notice> CODEC = PacketCodec.of(
+                (p, b) -> { b.writeString(p.text); b.writeByte(p.style); },
+                b -> new Notice(b.readString(), b.readByte()));
+        @Override public Id<? extends CustomPayload> getId() { return ID; }
+    }
+
+    /** Config snapshot for the settings screen (key=value;...) */
+    public record ConfigSync(String data, boolean canEdit) implements CustomPayload {
+        public static final Id<ConfigSync> ID = new Id<>(Identifier.of("maniac", "config"));
+        public static final PacketCodec<RegistryByteBuf, ConfigSync> CODEC = PacketCodec.of(
+                (p, b) -> { b.writeString(p.data, 32767); b.writeBoolean(p.canEdit); },
+                b -> new ConfigSync(b.readString(32767), b.readBoolean()));
+        @Override public Id<? extends CustomPayload> getId() { return ID; }
+    }
+
+    /** Client → server action. */
+    public record Action(String action, String arg) implements CustomPayload {
+        public static final Id<Action> ID = new Id<>(Identifier.of("maniac", "action"));
+        public static final PacketCodec<RegistryByteBuf, Action> CODEC = PacketCodec.of(
+                (p, b) -> { b.writeString(p.action); b.writeString(p.arg); },
+                b -> new Action(b.readString(), b.readString()));
+        @Override public Id<? extends CustomPayload> getId() { return ID; }
+    }
+
+    public static void register() {
+        PayloadTypeRegistry.playS2C().register(Hud.ID, Hud.CODEC);
+        PayloadTypeRegistry.playS2C().register(Notice.ID, Notice.CODEC);
+        PayloadTypeRegistry.playS2C().register(ConfigSync.ID, ConfigSync.CODEC);
+        PayloadTypeRegistry.playC2S().register(Action.ID, Action.CODEC);
+    }
+}

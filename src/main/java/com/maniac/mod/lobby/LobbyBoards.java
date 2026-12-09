@@ -1,0 +1,223 @@
+package com.maniac.mod.lobby;
+
+import com.maniac.mod.game.Ents;
+import com.maniac.mod.game.Game;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.decoration.DisplayEntity;
+import net.minecraft.entity.decoration.InteractionEntity;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.text.Text;
+import net.minecraft.util.ActionResult;
+import net.minecraft.util.Formatting;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Settings boards of the datapack lobby. The boards are interaction and text_display entities that already
+ * exist in the map; they are recognised by the same tags the datapack uses.
+ * Right click changes a setting, left click explains it.
+ */
+public final class LobbyBoards {
+    record IntSetting(String field, int min, int max, int step) {}
+
+    static final Map<String, IntSetting> INTS = new HashMap<>();
+    static final Map<String, String> BOOLS = new HashMap<>();
+    static final Map<String, String> PRESETS = Map.of("easy_int", "easy", "normal_int", "normal", "hard_int", "hard", "extrime_int", "extreme");
+    static final Map<String, String> SOCIAL = Map.of("discord_button", "discord", "boosty_button", "boosty", "tg_button", "tg",
+            "yt_button", "youtube", "mcinside_button", "mc_inside");
+    static final Map<String, String> EXPLAIN = new HashMap<>();
+    static final Set<String> UNSUPPORTED = Set.of("maniac1_int", "maniac2_int", "maniac3_int",
+            "roles_interaction", "light_interaction", "maniac_stamina_interaction",
+            "location_more_int", "location_less_int", "copacity_more_int", "copacity_less_int",
+            "maniac_stamina_more_int", "maniac_stamina_less_int", "maniac_stamina_jump_more_int", "maniac_stamina_jump_less_int",
+            "maniac_stamina_sprint_more_int", "maniac_stamina_sprint_less_int");
+
+    static {
+        INTS.put("maniac", new IntSetting("maniacCount", 1, 3, 1));
+        INTS.put("policeman_count", new IntSetting("maxPolicemen", 1, 3, 1));
+        INTS.put("medkit_count", new IntSetting("medkitsPerPlayer", 0, 4, 1));
+        INTS.put("hp", new IntSetting("playerMaxHp", 2, 12, 2));
+        INTS.put("time_hunt", new IntSetting("huntSeconds", 10, 600, 10));
+        INTS.put("time_police", new IntSetting("policeHuntSeconds", 10, 600, 10));
+        INTS.put("time_game", new IntSetting("gameMinutes", 5, 30, 1));
+        INTS.put("survivor_stamina", new IntSetting("survivorStamina", 100, 2000, 25));
+        INTS.put("survivor_stamina_jump", new IntSetting("survivorStaminaJump", 0, 100, 5));
+        INTS.put("survivor_stamina_sprint", new IntSetting("survivorStaminaSprint", 0, 50, 1));
+
+        BOOLS.put("time_game_interaction", "gameTimer");
+        BOOLS.put("infection_interaction", "infection");
+        BOOLS.put("camera_interaction", "cameras");
+        BOOLS.put("safe_interaction", "safeZones");
+        BOOLS.put("survivor_stamina_interaction", "stamina");
+        BOOLS.put("main_exit_interaction", "escapeBoat");
+        BOOLS.put("elevator_interaction", "escapeTruck");
+        BOOLS.put("gate_interaction", "escapeRadio");
+        BOOLS.put("helicopter_interaction", "escapeCheckpoint");
+
+        EXPLAIN.put("maniac_count_interaction", "maniac_count");
+        EXPLAIN.put("police_count_interaction", "policeman_count");
+        EXPLAIN.put("medkit_count_interaction", "medkits_per_player");
+        EXPLAIN.put("health_count_interaction", "hp_count");
+        EXPLAIN.put("capacity_interaction", "capacity");
+        EXPLAIN.put("game_time_interaction", "game_timer");
+        EXPLAIN.put("hunt_time_interaction", "maniac_timer");
+        EXPLAIN.put("police_time_interaction", "police_timer");
+        EXPLAIN.put("roles_interaction", "roles_switch");
+        EXPLAIN.put("light_interaction", "light_switch");
+        EXPLAIN.put("infection_interaction", "infection_switch");
+        EXPLAIN.put("camera_interaction", "camera_switch");
+        EXPLAIN.put("safe_interaction", "safe_zone_switch");
+        EXPLAIN.put("main_exit_interaction", "escape_switch");
+        EXPLAIN.put("helicopter_interaction", "escape_switch");
+        EXPLAIN.put("gate_interaction", "escape_switch");
+        EXPLAIN.put("elevator_interaction", "escape_switch");
+        EXPLAIN.put("survivor_stamina_interaction", "stamina");
+        EXPLAIN.put("maniac_stamina_interaction", "stamina");
+    }
+
+    final Game g;
+
+    public LobbyBoards(Game g) {
+        this.g = g;
+    }
+
+    public ActionResult onUse(ServerPlayerEntity p, Entity e) {
+        if (g.running() || !(e instanceof InteractionEntity)) return null;
+        for (String t : e.getCommandTags()) if (use(p, e, t)) return ActionResult.SUCCESS;
+        return null;
+    }
+
+    public boolean onAttack(ServerPlayerEntity p, Entity e) {
+        if (g.running() || !(e instanceof InteractionEntity)) return false;
+        for (String t : e.getCommandTags()) {
+            String msg = EXPLAIN.get(t);
+            if (msg != null) {
+                LobbyMessages.send(p, msg);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    boolean use(ServerPlayerEntity p, Entity e, String t) {
+        String social = SOCIAL.get(t);
+        if (social != null) {
+            LobbyMessages.send(p, social);
+            Ents.play(p, "minecraft:ui.button.click", 1, 1);
+            return true;
+        }
+        if (t.equals("start_button")) {
+            String err = g.start();
+            if (err != null) p.sendMessage(Text.literal(err).formatted(Formatting.RED), true);
+            return true;
+        }
+        if (t.equals("admin_setter")) {
+            setAdmin(p);
+            return true;
+        }
+        if (UNSUPPORTED.contains(t)) {
+            p.sendMessage(Text.literal("Эта настройка не используется в моде").formatted(Formatting.GRAY), true);
+            return true;
+        }
+        String preset = PRESETS.get(t);
+        if (preset != null) {
+            if (!admin(p)) return true;
+            g.cfg.preset(preset);
+            g.cfg.save();
+            changed(e);
+            return true;
+        }
+        String field = BOOLS.get(t);
+        if (field != null) {
+            if (!admin(p)) return true;
+            g.cfg.set(field, String.valueOf(!getBool(field)));
+            changed(e);
+            return true;
+        }
+        boolean more = t.endsWith("_more_int");
+        if (more || t.endsWith("_less_int")) {
+            IntSetting d = INTS.get(t.substring(0, t.length() - 9));
+            if (d == null) return false;
+            if (!admin(p)) return true;
+            int cur = getInt(d.field());
+            if (more ? cur >= d.max() : cur <= d.min()) return true;
+            g.cfg.set(d.field(), String.valueOf(Math.max(d.min(), Math.min(d.max(), cur + (more ? d.step() : -d.step())))));
+            changed(e);
+            return true;
+        }
+        return false;
+    }
+
+    boolean admin(ServerPlayerEntity p) {
+        if (p.hasPermissionLevel(2) || p.getCommandTags().contains("admin")) return true;
+        p.sendMessage(Text.literal("Настройки может менять только админ").formatted(Formatting.YELLOW), true);
+        return false;
+    }
+
+    void setAdmin(ServerPlayerEntity p) {
+        if (g.cfg.adminSet) {
+            p.sendMessage(Text.literal("Админ уже назначен").formatted(Formatting.YELLOW), true);
+            return;
+        }
+        g.cfg.adminSet = true;
+        g.cfg.save();
+        p.addCommandTag("admin");
+        p.sendMessage(Text.literal("Вы назначены админом").formatted(Formatting.YELLOW), true);
+    }
+
+    void changed(Entity e) {
+        Ents.playAt((ServerWorld) e.getWorld(), e.getPos(), "minecraft:entity.experience_orb.pickup", 1, 1);
+        refresh();
+    }
+
+    int getInt(String field) {
+        try {
+            return GameConfig.class.getField(field).getInt(g.cfg);
+        } catch (ReflectiveOperationException ex) {
+            return 0;
+        }
+    }
+
+    boolean getBool(String field) {
+        try {
+            return GameConfig.class.getField(field).getBoolean(g.cfg);
+        } catch (ReflectiveOperationException ex) {
+            return false;
+        }
+    }
+
+    Text displayText(String t) {
+        if (t.endsWith("_display")) {
+            String base = t.substring(0, t.length() - 8);
+            IntSetting d = INTS.get(base);
+            if (d != null) return Text.literal(String.valueOf(getInt(d.field())));
+            String b = BOOLS.get(base);
+            if (b != null) return getBool(b) ? Text.literal("✔").formatted(Formatting.BOLD, Formatting.GREEN) : Text.literal("❌").formatted(Formatting.BOLD, Formatting.RED);
+        } else if (t.endsWith("_less")) {
+            IntSetting d = INTS.get(t.substring(0, t.length() - 5));
+            if (d != null) return Text.literal(getInt(d.field()) > d.min() ? "<" : "");
+        } else if (t.endsWith("_more")) {
+            IntSetting d = INTS.get(t.substring(0, t.length() - 5));
+            if (d != null) return Text.literal(getInt(d.field()) < d.max() ? ">" : "");
+        }
+        return null;
+    }
+
+    /** Rewrites the values shown on the boards from the current config. */
+    public void refresh() {
+        ServerWorld w = g.world();
+        for (Entity e : w.iterateEntities()) {
+            if (!(e instanceof DisplayEntity.TextDisplayEntity d)) continue;
+            for (String t : e.getCommandTags()) {
+                Text text = displayText(t);
+                if (text != null) {
+                    d.setText(text);
+                    break;
+                }
+            }
+        }
+    }
+}

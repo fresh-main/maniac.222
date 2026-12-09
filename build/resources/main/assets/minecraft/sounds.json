@@ -1,0 +1,92 @@
+{
+  "custom.sounds.lamp": {
+    "replace": true,
+    "sounds": [
+      "custom/lamp"
+    ]
+  },
+  "custom.sounds.generator": {
+    "replace": true,
+    "sounds": [
+      "custom/generator"
+    ]
+  },
+  "custom.sounds.electric_shock": {
+    "replace": true,
+    "sounds": [
+      "custom/electric_shock"
+    ]
+  },
+  "custom.sounds.truck_engine": {
+    "replace": true,
+    "sounds": [
+      "custom/truck_engine"
+    ]
+  },
+  "custom.sounds.trap_place": {
+    "replace": true,
+    "sounds": [
+      "custom/trap_place"
+    ]
+  },
+  "custom.sounds.bear_snap": {
+    "replace": true,
+    "sounds": [
+      "custom/bear_snap"
+    ]
+  },
+  "custom.sounds.wire_place": {
+    "replace": true,
+    "sounds": [
+      "custom/wire_place"
+    ]
+  },
+  "custom.sounds.power_down": {
+    "replace": true,
+    "sounds": [
+      "custom/power_down"
+    ]
+  },
+  "custom.sounds.power_up": {
+    "replace": true,
+    "sounds": [
+      "custom/power_up"
+    ]
+  },
+  "custom.sounds.light_flicker": {
+    "replace": true,
+    "sounds": [
+      "custom/light_flicker"
+    ]
+  },
+  "custom.sounds.camera_beep": {
+    "replace": true,
+    "sounds": [
+      "custom/camera_beep"
+    ]
+  },
+  "custom.sounds.camera_static": {
+    "replace": true,
+    "sounds": [
+      "custom/camera_static"
+    ]
+  },
+  "custom.sounds.camera_switch": {
+    "replace": true,
+    "sounds": [
+      "custom/camera_switch"
+    ]
+  },
+  "custom.sounds.heartbeat_pulse": {
+    "replace": true,
+    "sounds": [
+      "custom/heartbeat_pulse"
+    ]
+  },
+  "custom.sounds.alarm": {
+    "replace": true,
+    "sounds": [
+      "custom/alarm"
+    ]
+  }
+}

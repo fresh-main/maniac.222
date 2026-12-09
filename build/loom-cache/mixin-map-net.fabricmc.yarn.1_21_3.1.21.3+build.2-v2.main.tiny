@@ -1,0 +1,2 @@
+v1	named	intermediary
+FIELD	com/maniac/mod/mixin/ServerPlayNetworkHandlerMixin	Lnet/minecraft/server/network/ServerPlayerEntity;	player	field_14140

@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "id": "maniac",
+  "version": "2.0.1",
+  "name": "Maniac",
+  "description": "Маньяк против выживших — лагерь. Порт датапака Maniac 2 на Fabric.",
+  "icon": "assets/icon.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "com.maniac.mod.ManiacMod"
+    ],
+    "client": [
+      "com.maniac.mod.client.ManiacClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~1.21.3",
+    "java": ">=21",
+    "fabric-api": "*"
+  },
+  "accessWidener": "maniac.accesswidener",
+  "mixins": [
+    "maniac.mixins.json",
+    {
+      "config": "maniac.client.mixins.json",
+      "environment": "client"
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "mappings": {
+    "com/maniac/mod/mixin/ItemStackMixin": {
+      "finishUsing": "Lnet/minecraft/class_1799;method_7910(Lnet/minecraft/class_1937;Lnet/minecraft/class_1309;)Lnet/minecraft/class_1799;"
+    },
+    "com/maniac/mod/mixin/ServerPlayNetworkHandlerMixin": {
+      "onPlayerAction": "Lnet/minecraft/class_3244;method_12066(Lnet/minecraft/class_2846;)V"
+    }
+  },
+  "data": {
+    "named:intermediary": {
+      "com/maniac/mod/mixin/ItemStackMixin": {
+        "finishUsing": "Lnet/minecraft/class_1799;method_7910(Lnet/minecraft/class_1937;Lnet/minecraft/class_1309;)Lnet/minecraft/class_1799;"
+      },
+      "com/maniac/mod/mixin/ServerPlayNetworkHandlerMixin": {
+        "onPlayerAction": "Lnet/minecraft/class_3244;method_12066(Lnet/minecraft/class_2846;)V"
+      }
+    }
+  }
+}
