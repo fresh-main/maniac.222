@@ -55,6 +55,7 @@ public final class Items {
         s.set(DataComponentTypes.CUSTOM_DATA, NbtComponent.of(n));
         if (model != null) s.set(DataComponentTypes.ITEM_MODEL, Identifier.ofVanilla(model));
         s.set(DataComponentTypes.ITEM_NAME, name);
+        s.set(DataComponentTypes.MAX_STACK_SIZE, 1);
         return s;
     }
 
@@ -65,6 +66,15 @@ public final class Items {
     private static void lore(ItemStack s, String... lines) {
         s.set(DataComponentTypes.LORE, new LoreComponent(java.util.Arrays.stream(lines)
                 .map(l -> (Text) Text.literal(l).styled(st -> st.withColor(0x8A8F98).withItalic(false))).toList()));
+    }
+
+    public static int weight(ItemStack s) {
+        String m = mid(s);
+        if (m.equals("fuel") || m.equals("motor_full")) return 3;
+        if (m.equals("medkit") || m.equals("radio") || m.equals("motor_body") || m.startsWith("motor_part")) return 2;
+        if (m.equals("battery") || m.equals("pills") || m.equals("screwdriver")) return 1;
+        if (m.equals("key") && data(s).getString("key").equals("crowbar")) return 2;
+        return 0;
     }
 
     public static String mid(ItemStack s) {
@@ -141,8 +151,7 @@ public final class Items {
     }
 
     public static ItemStack radio() {
-        ItemStack s = base(net.minecraft.item.Items.GOAT_HORN, "radio", "radio", name("Рация", 0x55FF55));
-        s.remove(DataComponentTypes.INSTRUMENT);
+        ItemStack s = base(net.minecraft.item.Items.IRON_INGOT, "radio", "radio", name("Рация", 0x55FF55));
         s.set(DataComponentTypes.CONSUMABLE, ConsumableComponent.builder().consumeSeconds(10f)
                 .useAction(UseAction.SPYGLASS).consumeParticles(false).build());
         lore(s, "Удерживайте ПКМ, чтобы вызвать полицию", "Маньяк узнает об этом!");

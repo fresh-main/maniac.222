@@ -98,7 +98,7 @@ public final class Game {
         public boolean inCam; int camIdx, camTime, camCd; Vec3d camOrigin; float camYaw, camPitch; UUID doll;
         // traps
         public int[] bearCd = new int[2], wireCd = new int[2]; Vec3d wireA; UUID wirePost; int wirePending;
-        public int shock, down; UUID downShulker;
+        public int shock, down; UUID downShulker; public boolean overweight;
         public int hbTier, hbT;
         public String name = "";
     }
@@ -169,6 +169,9 @@ public final class Game {
 
         players.clear();
         Collections.shuffle(pool, rnd);
+        List<ServerPlayerEntity> chosen = lobby.chosenManiacs(pool, maniacs);
+        pool.removeAll(chosen);
+        pool.addAll(0, chosen);
         List<double[]> sSpawns = new ArrayList<>(Arrays.asList(Camp.SURVIVOR_SPAWNS));
         List<double[]> mSpawns = new ArrayList<>(Arrays.asList(Camp.MANIAC_SPAWNS));
         Collections.shuffle(sSpawns, rnd);
@@ -206,7 +209,7 @@ public final class Game {
         p.changeGameMode(GameMode.ADVENTURE);
         PState s = st(p);
         s.role = r;
-        s.stamina = cfg.survivorStamina; s.exhausted = false; s.pillsUsed = 0; s.stun = 0;
+        s.stamina = staminaMax(s); s.exhausted = false; s.pillsUsed = 0; s.stun = 0;
         s.lastJumps = p.getStatHandler().getStat(Stats.CUSTOM, Stats.JUMP);
         s.bearCd = new int[2]; s.wireCd = new int[2];
         int hp = r == Role.MANIAC ? cfg.maniacMaxHp : cfg.playerMaxHp;
@@ -245,10 +248,10 @@ public final class Game {
 
     void setupTeams() {
         ServerScoreboard sb = server.getScoreboard();
-        team(sb, "maniac", Formatting.RED);
-        team(sb, "peaceful", Formatting.GREEN);
-        team(sb, "police", Formatting.BLUE);
-        team(sb, "hub", Formatting.GRAY);
+        team(sb, "man_maniac", Formatting.RED);
+        team(sb, "man_peaceful", Formatting.GREEN);
+        team(sb, "man_police", Formatting.BLUE);
+        team(sb, "man_hub", Formatting.GRAY);
     }
 
     Team team(ServerScoreboard sb, String name, Formatting color) {
@@ -262,8 +265,9 @@ public final class Game {
 
     void joinTeam(ServerPlayerEntity p, String name) {
         ServerScoreboard sb = server.getScoreboard();
-        Team t = sb.getTeam(name);
-        if (t == null) { setupTeams(); t = sb.getTeam(name); }
+        String id = "man_" + name;
+        Team t = sb.getTeam(id);
+        if (t == null) { setupTeams(); t = sb.getTeam(id); }
         sb.addScoreHolderToTeam(p.getNameForScoreboard(), t);
     }
 
@@ -304,13 +308,31 @@ public final class Game {
         location.spawnEscapes(w);
         if (cfg.blackout) spawnRubilnik(w);
         if (cfg.cameras) {
-            obj(w, Camp.CAMERA_PC.add(0.5, 0, 0.5), 1f, 1.2f, "camera_pc");
-            for (int i = 0; i < 12; i++) {
-                String tag = "camera_l1_" + i;
-                for (Entity e : w.iterateEntities()) if (e != null && e.getCommandTags().contains(tag)) { cameras.add(e); break; }
-            }
+            obj(w, Camp.CAMERA_PC.add(0.5, 0, 0.5), 1f, 1f, "camera_pc");
+            scanCameras(w);
         }
         if (cfg.newYear) spawnSnow(w);
+    }
+
+    void scanCameras(ServerWorld w) {
+        Entity[] byIndex = new Entity[12];
+        for (Entity e : w.iterateEntities()) {
+            if (e == null) continue;
+            for (String t : e.getCommandTags()) {
+                if (!t.startsWith("camera_l1_")) continue;
+                try {
+                    int i = Integer.parseInt(t.substring(10));
+                    if (i >= 0 && i < byIndex.length) byIndex[i] = e;
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        }
+        cameras.clear();
+        for (Entity e : byIndex) {
+            if (e == null) continue;
+            cameras.add(e);
+            w.setChunkForced(e.getBlockX() >> 4, e.getBlockZ() >> 4, true);
+        }
     }
 
     public ItemStack model(String m) { return Items.base(net.minecraft.item.Items.PAPER, "deco", m, Text.literal(m)); }
@@ -542,6 +564,7 @@ public final class Game {
         PState v = st(victim);
         a.hitCd = 10;
         if (a.role == Role.MANIAC && (v.role == Role.PEACEFUL || v.role == Role.POLICE)) {
+            if (!Items.mid(held(attacker)).equals("axe")) return true;
             if (attacker.getAttackCooldownProgress(0.5f) < 0.8f) return true;
             attacker.resetLastAttackedTicks();
             hurt(victim, attacker, hunt() ? 1000 : 2);
@@ -825,7 +848,7 @@ public final class Game {
         if (!cfg.cameras) return;
         if (blackout) { notice(p, "Нет питания — камеры не работают", 3); return; }
         if (s.camCd > 0) { notice(p, "Монитор перегрет: " + (s.camCd / 20 + 1) + " с", 3); return; }
-        cameras.removeIf(e -> e == null || e.isRemoved());
+        scanCameras(world());
         if (cameras.isEmpty()) { notice(p, "В лагере не найдено ни одной камеры (camera_l1_*)", 3); return; }
         ServerWorld w = world();
         s.inCam = true; s.camIdx = 0; s.camTime = 40 * 20;
@@ -913,19 +936,25 @@ public final class Game {
     }
 
     void tickSnowballs(ServerWorld w) {
-        for (SnowballEntity ball : w.getEntitiesByType(EntityType.SNOWBALL, Camp.MAP, b -> b.age > 2)) {
+        for (SnowballEntity ball : w.getEntitiesByType(EntityType.SNOWBALL, Camp.MAP, b -> b.age > 1)) {
             if (!Items.mid(ball.getStack()).equals("snowball")) continue;
-            for (ServerPlayerEntity p : online()) {
-                if (p.isSpectator() || p == ball.getOwner()) continue;
-                PState s = players.get(p.getUuid());
-                if (s == null || s.down > 0) continue;
-                if (p.getBoundingBox().expand(0.3).contains(ball.getPos())) {
-                    knockDown(p, s);
-                    w.spawnParticles(ParticleTypes.SNOWFLAKE, ball.getX(), ball.getY(), ball.getZ(), 25, 0.3, 0.3, 0.3, 0.1);
-                    ball.discard();
-                    break;
+            Vec3d vel = ball.getVelocity();
+            Vec3d dir = vel.lengthSquared() < 1.0E-4 ? Vec3d.ZERO : vel.normalize();
+            ServerPlayerEntity hit = null;
+            for (int k = 0; k <= 4 && hit == null; k++) {
+                Vec3d at = ball.getPos().add(dir.multiply(k * 0.5)).subtract(0, 0.9, 0);
+                for (ServerPlayerEntity p : online()) {
+                    if (p.isSpectator() || p == ball.getOwner()) continue;
+                    PState s = players.get(p.getUuid());
+                    if (s == null || s.down > 0) continue;
+                    if (p.getPos().distanceTo(at) <= 0.85) { hit = p; break; }
                 }
             }
+            if (hit == null) continue;
+            knockDown(hit, players.get(hit.getUuid()));
+            w.spawnParticles(ParticleTypes.SNOWFLAKE, ball.getX(), ball.getY() - 0.1, ball.getZ(), 25, 0.3, 0.3, 0.3, 0.1);
+            Ents.playAt(w, ball.getPos(), "minecraft:block.snow.break", 1, 0.8f);
+            ball.discard();
         }
     }
 
@@ -1017,7 +1046,8 @@ public final class Game {
         Role r = s.role;
         if (r == Role.PEACEFUL || r == Role.POLICE) {
             if (cfg.stamina) tickStamina(p, s);
-            if (blackout && !s.inCam) effect(p, StatusEffects.DARKNESS, 40, 0);
+            if ((blackout || cfg.darkMap) && !s.inCam) effect(p, StatusEffects.DARKNESS, 40, 0);
+            if (tick % 20 == 0) tickCarry(p, s);
             if (r == Role.PEACEFUL) {
                 if (tick % 5 == 0) tickHeartbeat(p, s);
                 Box box = p.getBoundingBox();
@@ -1025,6 +1055,8 @@ public final class Game {
                 if (how != null) escape(p, how);
             }
         } else if (r == Role.MANIAC) {
+            if (cfg.maniacStamina) tickStamina(p, s);
+            if (cfg.darkMap && tick % 40 == 0) effect(p, StatusEffects.NIGHT_VISION, 400, 0);
             if (cfg.safeZones && !hunt()) tickSafezones(p);
             if (cfg.cameras) for (Entity cam : cameras) {
                 if (cam != null && !cam.isRemoved() && cam.squaredDistanceTo(p) < 40 * 40 && tick % 10 == 0)
@@ -1033,18 +1065,35 @@ public final class Game {
         }
     }
 
+    int staminaMax(PState s) {
+        return s.role == Role.MANIAC ? cfg.maniacStaminaMax : cfg.survivorStamina;
+    }
+
+    void tickCarry(ServerPlayerEntity p, PState s) {
+        int weight = 0;
+        for (int i = 0; i < p.getInventory().size(); i++) weight += Items.weight(p.getInventory().getStack(i));
+        boolean over = weight > cfg.capacity;
+        if (over) effect(p, StatusEffects.SLOWNESS, 60, 0);
+        if (over && !s.overweight) notice(p, "Перегруз: " + weight + "/" + cfg.capacity + " — вы замедлены", 3);
+        s.overweight = over;
+    }
+
     void tickStamina(ServerPlayerEntity p, PState s) {
+        boolean maniac = s.role == Role.MANIAC;
+        int max = staminaMax(s);
+        int sprint = maniac ? cfg.maniacStaminaSprint : cfg.survivorStaminaSprint;
+        int jump = maniac ? cfg.maniacStaminaJump : cfg.survivorStaminaJump;
         int jumps = p.getStatHandler().getStat(Stats.CUSTOM, Stats.JUMP);
         int dj = jumps - s.lastJumps;
         s.lastJumps = jumps;
-        if (p.isSprinting()) s.stamina -= cfg.survivorStaminaSprint;
+        if (p.isSprinting()) s.stamina -= sprint;
         else if (p.isOnGround()) s.stamina += 1;
-        if (dj > 0) s.stamina -= cfg.survivorStaminaJump * dj;
-        s.stamina = Math.max(0, Math.min(cfg.survivorStamina, s.stamina));
+        if (dj > 0) s.stamina -= jump * dj;
+        s.stamina = Math.max(0, Math.min(max, s.stamina));
         if (s.stamina == 0) s.exhausted = true;
-        if (s.exhausted && s.stamina >= 150) s.exhausted = false;
+        if (s.exhausted && s.stamina >= max * 3 / 10) s.exhausted = false;
         if (s.exhausted) p.setSprinting(false);
-        boolean low = s.stamina < 100;
+        boolean low = s.stamina < max / 5;
         EntityAttributeInstance sp = p.getAttributeInstance(EntityAttributes.MOVEMENT_SPEED);
         EntityAttributeInstance j = p.getAttributeInstance(EntityAttributes.JUMP_STRENGTH);
         if (sp != null && j != null) {
@@ -1147,7 +1196,7 @@ public final class Game {
         byte ph = (byte) phase.ordinal();
         int left = phase == Phase.HUNT ? huntLeft : phase == Phase.POLICE ? policeLeft : cfg.gameTimer ? timeLeft : -1;
         int alive = withRole(Role.PEACEFUL).size();
-        String obj = s.role == Role.MANIAC ? maniacObjectives() : objectivesText();
+        String obj = s.role == Role.MANIAC ? maniacObjectives() : "";
         int hold = s.holdKey != null && s.holdNeed > 0 ? Math.min(100, s.holdTicks * 100 / s.holdNeed) : 0;
         int ability = s.role == Role.MANIAC ? (blackout ? 0 : blackoutCd) : s.glowCd;
         byte flags = 0;
@@ -1160,21 +1209,14 @@ public final class Game {
         }
         if (s.stun > 0) flags |= 16;
         if (s.down > 0 || s.shock > 0) flags |= 32;
-        ServerPlayNetworking.send(p, new Net.Hud(ph, (byte) s.role.ordinal(), p.getHealth(), p.getMaxHealth(), s.stamina, cfg.survivorStamina,
+        ServerPlayNetworking.send(p, new Net.Hud(ph, (byte) s.role.ordinal(), p.getHealth(), p.getMaxHealth(), s.stamina, staminaMax(s),
                 left, phase == Phase.HUNT ? cfg.huntSeconds * 20 : 0, alive, obj, hold, s.holdKey == null ? "" : s.holdLabel,
                 (byte) s.hbTier, ability, s.camIdx, s.camTime, flags));
-    }
-
-    String objectivesText() {
-        StringBuilder b = new StringBuilder();
-        location.appendObjectives(b);
-        return b.toString().trim();
     }
 
     String maniacObjectives() {
         StringBuilder b = new StringBuilder();
         b.append("• Выжившие|").append(withRole(Role.PEACEFUL).size()).append(" в лагере\n");
-        location.appendManiacObjectives(b);
         return b.toString().trim();
     }
 
@@ -1190,6 +1232,7 @@ public final class Game {
     }
 
     public void onLeave(ServerPlayerEntity p) {
+        lobby.forget(p.getGameProfile().getName());
         PState s = players.get(p.getUuid());
         if (s == null) return;
         if (s.inCam) endCamera(p, s, false);

@@ -23,12 +23,12 @@ public final class Camp {
     public static final BlockPos GEN_B = new BlockPos(9, 9, -173);
     public static final BlockPos KPP_GATE = new BlockPos(-52, 7, -187);
     public static final Vec3d PANEL = new Vec3d(40.75, 11.3125, -167.8125);
-    public static final Vec3d MOTOR_TABLE = new Vec3d(-29, 17, -56);
-    public static final Vec3d RADIO = new Vec3d(39, 30, -176);
-    public static final Vec3d TRUCK = new Vec3d(-37, 8, -40);
-    public static final Vec3d TRUCK_FUEL = new Vec3d(-35, 8.625, -41);
-    public static final Vec3d TRUCK_IGNITION = new Vec3d(-37, 8.625, -40);
-    public static final Vec3d BOAT = new Vec3d(54, 8, -86);
+    public static final Vec3d MOTOR_TABLE = new Vec3d(-28.5, 17, -55.5);
+    public static final Vec3d RADIO = new Vec3d(39.5, 30, -175.5);
+    public static final Vec3d TRUCK = new Vec3d(-36.5, 8, -39.5);
+    public static final Vec3d TRUCK_FUEL = new Vec3d(-34.5, 8.625, -40.5);
+    public static final Vec3d TRUCK_IGNITION = new Vec3d(-36.5, 8.625, -39.5);
+    public static final Vec3d BOAT = new Vec3d(54.5, 8, -85.5);
     public static final Vec3d CAMERA_PC = new Vec3d(-51, 10, -185);
     public static final BlockPos TRUCK_BARS_MIN = new BlockPos(-46, 8, -41), TRUCK_BARS_MAX = new BlockPos(-46, 11, -39);
 
@@ -89,49 +89,6 @@ public final class Camp {
         for (int i = 0; i < c.length; i += 3) p.add(new BlockPos(c[i], c[i + 1], c[i + 2]));
         return new Lock(key, p);
     }
-
-    /** Parses "x y z|x y z" groups. */
-    public static List<List<BlockPos>> groups(String... gs) {
-        List<List<BlockPos>> out = new ArrayList<>();
-        for (String g : gs) {
-            List<BlockPos> list = new ArrayList<>();
-            for (String p : g.split("\\|")) {
-                String[] s = p.trim().split("\\s+");
-                list.add(new BlockPos(Integer.parseInt(s[0]), Integer.parseInt(s[1]), Integer.parseInt(s[2])));
-            }
-            out.add(list);
-        }
-        return out;
-    }
-
-    public static final String[] FUEL = {"-59 8 -150", "-35 8 -72", "-13 8 -79", "22 9 -54", "18 8 -73", "45 8 -111", "30 8 -116",
-            "42 8 -133", "19 8 -146", "3 8 -126", "-23 8 -123", "-35 8 -99", "-56 8 -108", "-37 9 -129", "-33 8 -133",
-            "-54 9 -139", "-57 9 -140", "-62 9 -160", "-40 8 -182", "-29 8 -176", "-11 8 -152", "-20 9 -183", "-25 9 -180",
-            "4 8 -160", "5 8 -151"};
-    public static final String[] GUARD_KEY = {"8 9 -164", "-37 9 -151", "-24 17 -176", "-1 16 -186", "-11 9 -129", "-29 10 -63",
-            "-52 8 -130", "-34 8 -113", "-24 10 -186", "-18 12 -192"};
-    public static final String[] SCREWDRIVER = {"20 10 -51", "24 9 -49"};
-    public static final String[] CROWBAR = {"-34 17 -63", "-21 10 -63", "-20 10 -52", "-25 10 -57", "4 7 -89"};
-    public static final String[] OFFICE_KEYS = {"24 8 -113", "-43 8 -118", "-15 12 -182", "-24 18 -192", "-12 16 -187",
-            "-56 9 -103", "21 9 -148", "31 8 -59"};
-    public static final String[] MEDKITS = {"-36 16 -82", "-32 16 -82", "-32 9 -83", "-33 10 -107", "-29 11 -103", "-4 8 -97",
-            "-53 8 -87", "-14 18 -70", "24 10 -47", "22 10 -51", "40 11 -142", "39 11 -148", "23 11 -139", "8 10 -166",
-            "-22 11 -189", "-1 17 -191", "-58 10 -154", "-61 16 -159", "-33 9 -144", "-36 16 -143", "-54 9 -132",
-            "-58 16 -139", "-34 10 -127", "-35 16 -127", "-59 10 -134"};
-    public static final String[] BIG_MEDKITS = {"-3 18 -52", "-4 18 -63"};
-    public static final String[] WORKSHOP_KEY = {"27 8 -128|-28 8 -115|35 8 -122|-25 8 -147", "21 8 -108|-11 8 -113|-48 8 -62",
-            "-3 9 -129|19 8 -144|15 8 -162|-47 8 -181"};
-    public static final String[] COUNSELOR_KEYS = {"-22 8 -10|-64 8 -147|-32 8 -181", "2 8 -146|-19 8 -149|-8 10 -177",
-            "1 7 -83|-2 8 -77|-25 9 -172|-25 11 -183", "-3 17 -181|37 10 -138", "37 8 -84|17 8 -65",
-            "-61 9 -68|-43 8 -57|-25 17 -182", "0 10 -169|-30 8 -138|52 8 -161"};
-    public static final String[] TOWER_KEY = {"-3 18 -68|-6 18 -69|-5 17 -66", "-33 18 -67|-35 17 -69"};
-    public static final String[] BATTERY_A = {"-7 10 -62|-10 10 -57|-1 10 -57"};
-    public static final String[] EXIT_KEYS = {"-34 18 -52", "-2 17 -60", "-5 17 -60"};
-    public static final String[] COUNSELOR_ROOMS = {"-64 9 -101", "-66 9 -99", "-64 9 -89", "-66 9 -87", "-64 9 -83"};
-    public static final String[] MAIN_BUILDING = {"-1 17 -176|-11 17 -187", "-20 16 -192|-15 16 -189"};
-    public static final String[] MOTOR_PARTS = {"-18 9 -183", "-1 16 -201", "-8 8 -162", "36 8 -160", "43 10 -164", "19 9 -181",
-            "8 11 -175", "9 10 -166", "44 8 -123", "-18 9 -68", "-29 18 -52", "-34 18 -57", "-35 17 -65", "-7 17 -70", "-1 10 -69"};
-    public static final BlockPos DIRECTOR_KEY = new BlockPos(-51, 10, -184);
 
     /** Snow region (New Year theme). */
     public static final int SNOW_X1 = -73, SNOW_X2 = 39, SNOW_Z1 = -184, SNOW_Z2 = -32, SNOW_Y1 = 3, SNOW_Y2 = 47;

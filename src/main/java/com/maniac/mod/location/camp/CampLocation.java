@@ -127,14 +127,4 @@ public final class CampLocation implements Location {
     public void openRoof() {
         locks.removeIf(l -> l.key().equals("roof"));
     }
-
-    @Override
-    public void appendObjectives(StringBuilder b) {
-        escapes.appendObjectives(b);
-    }
-
-    @Override
-    public void appendManiacObjectives(StringBuilder b) {
-        escapes.appendManiacObjectives(b);
-    }
 }

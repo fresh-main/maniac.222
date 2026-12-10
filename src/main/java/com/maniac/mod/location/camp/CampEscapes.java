@@ -1,5 +1,7 @@
 package com.maniac.mod.location.camp;
 
+import org.joml.Quaternionf;
+import net.minecraft.item.ModelTransformationMode;
 import com.maniac.mod.game.Ents;
 import com.maniac.mod.game.Game.Obj;
 import com.maniac.mod.game.Game.PState;
@@ -47,23 +49,27 @@ public final class CampEscapes {
 
     public void spawn(ServerWorld w) {
         if (g.cfg.escapeTruck) {
-            var truck = Ents.item(w, Camp.TRUCK, g.model("truck"), 4f, 90, new Vector3f(2, 2, 0));
+            var truck = Ents.display(w, Camp.TRUCK, g.model("truck"), ModelTransformationMode.GROUND, 0, new Vector3f(2, 2, 0),
+                    new Quaternionf(0, 0.7071068f, 0, 0.7071068f), new Vector3f(4));
             if (truck != null) { truck.setTeleportDuration(2); truckDisplay = truck.getUuid(); }
             g.obj(w, Camp.TRUCK_FUEL, 0.625f, 0.625f, "truck_fuel");
             g.obj(w, Camp.TRUCK_IGNITION, 0.625f, 0.625f, "truck_ignition");
         }
         if (g.cfg.escapeBoat) {
-            Ents.item(w, Camp.BOAT, g.model("boat_custom"), 1.8f, 180, new Vector3f(0, 0.5f, -0.5f));
+            Ents.display(w, Camp.BOAT, g.model("boat_custom"), ModelTransformationMode.GROUND, 0, new Vector3f(0, 0.5f, -0.5f),
+                    new Quaternionf(0, 1, 0, 0), new Vector3f(1.8f));
             g.obj(w, Camp.BOAT.add(0, 0, 1.5625), 0.8f, 0.8f, "boat_motor");
-            var table = Ents.item(w, Camp.MOTOR_TABLE.add(-0.5, 0.5, 0), g.model("motor_table"), 2f, 180, null);
-            g.obj(w, Camp.MOTOR_TABLE.add(-0.5, 0, 0), 1.2f, 1.2f, "motor_table");
-            var part = Ents.item(w, Camp.MOTOR_TABLE.add(-0.5, 1.45, 0), ItemStack.EMPTY, 0.7f, 0, null);
+            Vec3d table = Camp.MOTOR_TABLE.add(-0.5, 0.5, 0);
+            Ents.display(w, table, g.model("motor_table"), ModelTransformationMode.GROUND, 0, null, new Quaternionf(0, 1, 0, 0), new Vector3f(2));
+            g.obj(w, table, 2f, 1.6f, "motor_table");
+            var part = Ents.display(w, table.add(0, 0.5625, 0), ItemStack.EMPTY, ModelTransformationMode.GROUND, 0, null,
+                    new Quaternionf(0, 0, -0.67559016f, 0.7372774f), new Vector3f(1.0000001f, 1.0000001f, 1f));
             if (part != null) motorDisplay = part.getUuid();
         }
         if (g.cfg.escapeRadio) {
-            var radio = Ents.item(w, Camp.RADIO, g.model("radio"), 1f, 180, null);
+            var radio = Ents.display(w, Camp.RADIO, g.model("radio"), ModelTransformationMode.GROUND, 0, null, new Quaternionf(0, 1, 0, 0), new Vector3f(1));
             if (radio != null) radioDisplay = radio.getUuid();
-            g.obj(w, Camp.RADIO.add(0, -0.4, 0), 0.8f, 0.8f, "radio");
+            g.obj(w, Camp.RADIO, 0.8f, 1f, "radio");
         }
         if (g.cfg.escapeCheckpoint) g.obj(w, Camp.PANEL.add(0, -0.5, 0), 0.8f, 1f, "panel");
     }
@@ -91,6 +97,8 @@ public final class CampEscapes {
                         g.notice(p, "Замок зажигания сломан — вставьте монтировку", 3); break;
                     }
                     g.consumeHeld(p); truckState = 1;
+                    Ents.display(w, new Vec3d(-35.5, 8.625, -38.5), g.model("kluch_16"), ModelTransformationMode.FIXED, 0, null,
+                            new Quaternionf(0.7071068f, 0, 0, 0.7071068f), new Vector3f(1));
                     g.notice(p, "Монтировка вставлена. Нажмите ещё раз, чтобы завести!", 1);
                 } else {
                     truckState = 2; truckTick = 0;
@@ -103,7 +111,7 @@ public final class CampEscapes {
                 if (!boatMotor) {
                     if (!mid.equals("motor_full")) { g.notice(p, "Лодке нужен мотор — соберите его в мастерской", 3); break; }
                     g.consumeHeld(p); boatMotor = true;
-                    Ents.item(w, Camp.BOAT.add(0, 0.6, 1.4), g.model("motor_full"), 0.9f, 180, null);
+                    Ents.display(w, Camp.BOAT.add(0, 0, 1.5625), g.model("motor_full"), ModelTransformationMode.FIXED, 0, null, new Quaternionf(), new Vector3f(2));
                     g.notice(p, "Мотор установлен", 1);
                     break;
                 }
@@ -242,23 +250,5 @@ public final class CampEscapes {
 
     public void markPoliceCalled() {
         radioUsed = true;
-    }
-
-    public void appendObjectives(StringBuilder b) {
-        if (g.cfg.escapeTruck) b.append(truckState >= 2 ? "✔" : "•").append(" Грузовик|топливо ").append(truckFuel).append("/3 · ")
-                .append(truckState >= 1 ? "монтировка ✔" : "монтировка").append('\n');
-        if (g.cfg.escapeBoat) b.append(boatGone ? "✔" : "•").append(" Лодка|мотор ").append(boatMotor ? "✔" : motorStage + "/4")
-                .append(" · топливо ").append(boatFuel).append("/3").append('\n');
-        if (g.cfg.escapeRadio) b.append(radioUsed ? "✔" : "•").append(" Рация|батарейки ").append(radioBatteries).append("/3")
-                .append(radioTaken ? " · взята" : "").append('\n');
-        if (g.cfg.escapeCheckpoint) b.append(kppOpen ? "✔" : "•").append(" КПП|ген. ").append(genA).append("/3 · ").append(genB)
-                .append("/3 · щит ").append(panelFixed ? "✔" : "✘").append('\n');
-    }
-
-    public void appendManiacObjectives(StringBuilder b) {
-        if (truckFuel > 0 || truckState > 0) b.append("! Грузовик|топливо ").append(truckFuel).append("/3\n");
-        if (boatMotor || motorStage > 0) b.append("! Лодка|мотор ").append(boatMotor ? "установлен" : motorStage + "/4").append('\n');
-        if (radioBatteries > 0) b.append("! Рация|").append(radioBatteries).append("/3").append('\n');
-        if (genA + genB > 0 || panelFixed) b.append("! КПП|ген. ").append(genA).append("/3 · ").append(genB).append("/3\n");
     }
 }

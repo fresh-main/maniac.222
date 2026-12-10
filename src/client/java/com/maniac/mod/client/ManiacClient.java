@@ -7,6 +7,9 @@ import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+import net.minecraft.block.DoorBlock;
+import net.minecraft.util.ActionResult;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
 import org.lwjgl.glfw.GLFW;
@@ -28,6 +31,8 @@ public class ManiacClient implements ClientModInitializer {
 
         HudRenderCallback.EVENT.register(HudRenderer::render);
 
+        UseBlockCallback.EVENT.register((p, w, hand, hit) ->
+                w.isClient && HudState.inMatch() && w.getBlockState(hit.getBlockPos()).getBlock() instanceof DoorBlock ? ActionResult.SUCCESS : ActionResult.PASS);
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             if (mc.player == null) return;
             while (camPrev.wasPressed()) send("cam", "prev");

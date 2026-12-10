@@ -30,8 +30,4 @@ public interface Location {
     void markPoliceCalled();
 
     void openRoof();
-
-    void appendObjectives(StringBuilder b);
-
-    void appendManiacObjectives(StringBuilder b);
 }

@@ -38,12 +38,20 @@ public class GameConfig {
     public boolean safeZones = true;
     public int survivorStamina = 500, survivorStaminaJump = 50, survivorStaminaSprint = 3;
     public boolean adminSet = false;
+    public int capacity = 10;
+    public boolean roles = false;
+    public boolean darkMap = false;
+    public boolean maniacStamina = false;
+    public int maniacStaminaMax = 500, maniacStaminaJump = 50, maniacStaminaSprint = 3;
 
-    private static final java.util.Map<String, int[]> RANGES = java.util.Map.of(
-            "playerMaxHp", new int[]{2, 12}, "maniacCount", new int[]{1, 3}, "medkitsPerPlayer", new int[]{0, 4},
-            "huntSeconds", new int[]{10, 600}, "policeHuntSeconds", new int[]{10, 600},
-            "maxPolicemen", new int[]{1, 3}, "gameMinutes", new int[]{5, 30},
-            "survivorStamina", new int[]{100, 2000}, "survivorStaminaJump", new int[]{0, 100}, "survivorStaminaSprint", new int[]{0, 50});
+    private static final java.util.Map<String, int[]> RANGES = java.util.Map.ofEntries(
+            java.util.Map.entry("playerMaxHp", new int[]{2, 12}), java.util.Map.entry("maniacCount", new int[]{1, 3}),
+            java.util.Map.entry("medkitsPerPlayer", new int[]{0, 4}), java.util.Map.entry("huntSeconds", new int[]{10, 600}),
+            java.util.Map.entry("policeHuntSeconds", new int[]{10, 600}), java.util.Map.entry("maxPolicemen", new int[]{1, 3}),
+            java.util.Map.entry("gameMinutes", new int[]{5, 30}), java.util.Map.entry("capacity", new int[]{1, 20}),
+            java.util.Map.entry("survivorStamina", new int[]{100, 2000}), java.util.Map.entry("survivorStaminaJump", new int[]{0, 100}),
+            java.util.Map.entry("survivorStaminaSprint", new int[]{0, 50}), java.util.Map.entry("maniacStaminaMax", new int[]{100, 2000}),
+            java.util.Map.entry("maniacStaminaJump", new int[]{0, 100}), java.util.Map.entry("maniacStaminaSprint", new int[]{0, 50}));
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static Path path() { return FabricLoader.getInstance().getConfigDir().resolve("maniac.json"); }

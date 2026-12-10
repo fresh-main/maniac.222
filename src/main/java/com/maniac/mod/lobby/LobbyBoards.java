@@ -13,7 +13,6 @@ import net.minecraft.util.Formatting;
 
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * Settings boards of the datapack lobby. The boards are interaction and text_display entities that already
@@ -29,12 +28,6 @@ public final class LobbyBoards {
     static final Map<String, String> SOCIAL = Map.of("discord_button", "discord", "boosty_button", "boosty", "tg_button", "tg",
             "yt_button", "youtube", "mcinside_button", "mc_inside");
     static final Map<String, String> EXPLAIN = new HashMap<>();
-    static final Set<String> UNSUPPORTED = Set.of("maniac1_int", "maniac2_int", "maniac3_int",
-            "roles_interaction", "light_interaction", "maniac_stamina_interaction",
-            "location_more_int", "location_less_int", "copacity_more_int", "copacity_less_int",
-            "maniac_stamina_more_int", "maniac_stamina_less_int", "maniac_stamina_jump_more_int", "maniac_stamina_jump_less_int",
-            "maniac_stamina_sprint_more_int", "maniac_stamina_sprint_less_int");
-
     static {
         INTS.put("maniac", new IntSetting("maniacCount", 1, 3, 1));
         INTS.put("policeman_count", new IntSetting("maxPolicemen", 1, 3, 1));
@@ -46,12 +39,19 @@ public final class LobbyBoards {
         INTS.put("survivor_stamina", new IntSetting("survivorStamina", 100, 2000, 25));
         INTS.put("survivor_stamina_jump", new IntSetting("survivorStaminaJump", 0, 100, 5));
         INTS.put("survivor_stamina_sprint", new IntSetting("survivorStaminaSprint", 0, 50, 1));
+        INTS.put("copacity", new IntSetting("capacity", 1, 20, 1));
+        INTS.put("maniac_stamina", new IntSetting("maniacStaminaMax", 100, 2000, 25));
+        INTS.put("maniac_stamina_jump", new IntSetting("maniacStaminaJump", 0, 100, 5));
+        INTS.put("maniac_stamina_sprint", new IntSetting("maniacStaminaSprint", 0, 50, 1));
 
         BOOLS.put("time_game_interaction", "gameTimer");
         BOOLS.put("infection_interaction", "infection");
         BOOLS.put("camera_interaction", "cameras");
         BOOLS.put("safe_interaction", "safeZones");
         BOOLS.put("survivor_stamina_interaction", "stamina");
+        BOOLS.put("maniac_stamina_interaction", "maniacStamina");
+        BOOLS.put("roles_interaction", "roles");
+        BOOLS.put("light_interaction", "darkMap");
         BOOLS.put("main_exit_interaction", "escapeBoat");
         BOOLS.put("elevator_interaction", "escapeTruck");
         BOOLS.put("gate_interaction", "escapeRadio");
@@ -118,8 +118,12 @@ public final class LobbyBoards {
             setAdmin(p);
             return true;
         }
-        if (UNSUPPORTED.contains(t)) {
-            p.sendMessage(Text.literal("Эта настройка не используется в моде").formatted(Formatting.GRAY), true);
+        if (t.equals("maniac1_int") || t.equals("maniac2_int") || t.equals("maniac3_int")) {
+            pickManiac(p, t.charAt(6) - '1');
+            return true;
+        }
+        if (t.equals("location_more_int") || t.equals("location_less_int")) {
+            p.sendMessage(Text.literal("Доступна одна локация: Лагерь").formatted(Formatting.GRAY), true);
             return true;
         }
         String preset = PRESETS.get(t);
@@ -149,6 +153,16 @@ public final class LobbyBoards {
             return true;
         }
         return false;
+    }
+
+    void pickManiac(ServerPlayerEntity p, int slot) {
+        String name = p.getGameProfile().getName();
+        String[] list = g.lobby.maniacs;
+        boolean same = list[slot].equals(name);
+        g.lobby.forget(name);
+        if (!same) list[slot] = name;
+        Ents.play(p, "minecraft:ui.button.click", 1, 1);
+        refresh();
     }
 
     boolean admin(ServerPlayerEntity p) {
@@ -190,6 +204,12 @@ public final class LobbyBoards {
     }
 
     Text displayText(String t) {
+        if (t.equals("maniac1") || t.equals("maniac2") || t.equals("maniac3")) {
+            int slot = t.charAt(6) - '1';
+            return Text.literal(slot < g.cfg.maniacCount ? g.lobby.maniacs[slot] : "");
+        }
+        if (t.equals("location_display")) return Text.literal("Лагерь");
+        if (t.equals("location_less") || t.equals("location_more")) return Text.literal("");
         if (t.endsWith("_display")) {
             String base = t.substring(0, t.length() - 8);
             IntSetting d = INTS.get(base);

@@ -40,6 +40,20 @@ public final class Ents {
         return e;
     }
 
+    public static DisplayEntity.ItemDisplayEntity display(ServerWorld w, Vec3d p, ItemStack s, ModelTransformationMode mode, float yaw,
+                                                          Vector3f translation, Quaternionf leftRotation, Vector3f scale) {
+        var e = EntityType.ITEM_DISPLAY.create(w, SpawnReason.COMMAND);
+        if (e == null) return null;
+        e.refreshPositionAndAngles(p.x, p.y, p.z, yaw, 0);
+        e.setItemStack(s);
+        e.setTransformationMode(mode);
+        e.setTransformation(new AffineTransformation(translation == null ? new Vector3f() : translation, leftRotation, scale, new Quaternionf()));
+        e.setViewRange(1.5f);
+        e.addCommandTag(TAG);
+        w.spawnEntity(e);
+        return e;
+    }
+
     public static DisplayEntity.BlockDisplayEntity block(ServerWorld w, Vec3d p, BlockState st, Vector3f scale, Vector3f translation) {
         var e = EntityType.BLOCK_DISPLAY.create(w, SpawnReason.COMMAND);
         if (e == null) return null;
