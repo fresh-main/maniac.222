@@ -34,6 +34,7 @@ public class GameConfig {
     public boolean escapeCheckpoint = true;
     public boolean newYear = true;
     public String rubilnik = "";
+    public String coalPile = "";
     public int maxPolicemen = 3;
     public boolean safeZones = true;
     public int survivorStamina = 500, survivorStaminaJump = 50, survivorStaminaSprint = 3;

@@ -1,5 +1,7 @@
 package com.maniac.mod.game;
 
+import net.minecraft.block.BlockState;
+import net.minecraft.block.CampfireBlock;
 import com.maniac.mod.lobby.GameConfig;
 import com.maniac.mod.lobby.Lobby;
 import com.maniac.mod.location.Location;
@@ -81,6 +83,9 @@ public final class Game {
 
     // objectives
     boolean blackout; int blackoutCd; UUID rubilnikModel;
+    final Map<BlockPos, Integer> fires = new HashMap<>();
+    final Map<BlockPos, Set<UUID>> fireTouched = new HashMap<>();
+    UUID coalModel;
     int itemsGlow;
     final List<Entity> cameras = new ArrayList<>();
 
@@ -124,7 +129,20 @@ public final class Game {
         return l;
     }
 
+    final Map<UUID, Map<String, Integer>> spam = new HashMap<>();
+
+    /** True when the same message was already sent to this player during the last two seconds. */
+    public boolean throttled(ServerPlayerEntity p, String key) {
+        int now = server.getTicks();
+        Map<String, Integer> last = spam.computeIfAbsent(p.getUuid(), u -> new HashMap<>());
+        Integer before = last.get(key);
+        if (before != null && now - before < 40) return true;
+        last.put(key, now);
+        return false;
+    }
+
     public void notice(ServerPlayerEntity p, String text, int style) {
+        if (throttled(p, text)) return;
         if (ServerPlayNetworking.canSend(p, Net.Notice.ID)) ServerPlayNetworking.send(p, new Net.Notice(text, (byte) style));
         else p.sendMessage(Text.literal(text), true);
     }
@@ -299,6 +317,11 @@ public final class Game {
         objs.clear(); traps.clear(); cameras.clear();
         blackout = false; blackoutCd = 0; rubilnikModel = null; itemsGlow = 0;
         huntLeft = policeLeft = endTimer = 0;
+        for (BlockPos pos : fires.keySet()) {
+            BlockState b = w.getBlockState(pos);
+            if (b.getBlock() instanceof CampfireBlock && b.get(CampfireBlock.LIT)) w.setBlockState(pos, b.with(CampfireBlock.LIT, false));
+        }
+        fires.clear(); fireTouched.clear(); coalModel = null;
         location.reset(w);
     }
 
@@ -307,6 +330,7 @@ public final class Game {
         location.generateItems(w);
         location.spawnEscapes(w);
         if (cfg.blackout) spawnRubilnik(w);
+        spawnCoalPile(w);
         if (cfg.cameras) {
             obj(w, Camp.CAMERA_PC.add(0.5, 0, 0.5), 1f, 1f, "camera_pc");
             scanCameras(w);
@@ -370,6 +394,15 @@ public final class Game {
                 loot.clear();
                 notice(p, "Вы обыскали тело", 0);
             }
+            case "coal" -> {
+                if (s.role != Role.MANIAC) { notice(p, "Уголь нужен маньяку", 0); break; }
+                if (!fires.isEmpty()) { notice(p, "Уголь появится, когда костёр потухнет", 0); break; }
+                boolean has = false;
+                for (int i = 0; i < p.getInventory().size(); i++) has |= Items.mid(p.getInventory().getStack(i)).equals("coal");
+                if (has) { notice(p, "У вас уже есть уголь", 0); break; }
+                p.getInventory().insertStack(Items.coal());
+                notice(p, "Вы взяли уголь — ПКМ по костру, чтобы разжечь", 1);
+            }
             case "rubilnik" -> {
                 if (s.role == Role.PEACEFUL && blackout) { hold(p, s, "power", 100, "Восстановление питания"); break; }
                 if (s.role != Role.MANIAC) { notice(p, "Рубильник отключает свет — им управляет маньяк", 0); break; }
@@ -420,6 +453,8 @@ public final class Game {
         if (!running()) return ActionResult.PASS;
         PState s = st(p);
         if (!isActive(p) || s.stun > 0) return ActionResult.FAIL;
+        ActionResult fire = lightCampfire(p, s, pos);
+        if (fire != null) return fire;
         ActionResult r = location.onUseBlock(p, pos, s);
         return r == null ? ActionResult.PASS : r;
     }
@@ -568,6 +603,7 @@ public final class Game {
             if (attacker.getAttackCooldownProgress(0.5f) < 0.8f) return true;
             attacker.resetLastAttackedTicks();
             hurt(victim, attacker, hunt() ? 1000 : 2);
+            stun(attacker, 100);
             return true;
         }
         if (v.role == Role.MANIAC && a.role == Role.PEACEFUL) {
@@ -575,7 +611,11 @@ public final class Game {
             if (Items.mid(h).equals("key") && Items.data(h).getString("key").equals("crowbar")) {
                 if (a.crowbarCd > 0) { notice(attacker, "Монтировка: подождите " + (a.crowbarCd / 20 + 1) + " с", 3); return true; }
                 if (attacker.distanceTo(victim) > 3.5) return true;
-                a.crowbarCd = 200;
+                a.crowbarCd = 400;
+                if (rnd.nextFloat() < 0.3f) {
+                    notice(attacker, "Монтировка соскочила!", 2);
+                    return true;
+                }
                 stun(victim, 200);
                 notice(attacker, "Маньяк оглушён на 10 секунд — бегите!", 1);
             } else {
@@ -834,6 +874,90 @@ public final class Game {
         return n;
     }
 
+    void spawnCoalPile(ServerWorld w) {
+        String[] a = cfg.coalPile.split(",");
+        if (a.length != 4) return;
+        Vec3d at;
+        try { at = new Vec3d(Double.parseDouble(a[0]), Double.parseDouble(a[1]), Double.parseDouble(a[2])); }
+        catch (NumberFormatException e) { return; }
+        var d = Ents.block(w, at, Blocks.COAL_BLOCK.getDefaultState(), new Vector3f(0.8f, 0.8f, 0.8f), new Vector3f(-0.4f, 0, -0.4f));
+        if (d != null) coalModel = d.getUuid();
+        obj(w, at, 0.9f, 0.9f, "coal");
+    }
+
+    void removeCoalPile(ServerWorld w) {
+        Ents.kill(w, coalModel);
+        coalModel = null;
+        objs.entrySet().removeIf(e -> {
+            if (!e.getValue().kind().equals("coal")) return false;
+            Ents.kill(w, e.getKey());
+            return true;
+        });
+    }
+
+    public void placeCoalPile(Vec3d pos, float yaw) {
+        cfg.coalPile = String.format(Locale.ROOT, "%.3f,%.3f,%.3f,%.1f", pos.x, pos.y, pos.z, yaw);
+        cfg.save();
+        if (!running()) return;
+        ServerWorld w = world();
+        removeCoalPile(w);
+        spawnCoalPile(w);
+    }
+
+    ActionResult lightCampfire(ServerPlayerEntity p, PState s, BlockPos pos) {
+        if (s.role != Role.MANIAC || !Items.mid(held(p)).equals("coal")) return null;
+        ServerWorld w = world();
+        BlockState b = w.getBlockState(pos);
+        if (!(b.getBlock() instanceof CampfireBlock)) return null;
+        if (b.get(CampfireBlock.LIT)) { notice(p, "Костёр уже горит", 0); return ActionResult.FAIL; }
+        if (b.get(CampfireBlock.WATERLOGGED)) return ActionResult.FAIL;
+        w.setBlockState(pos, b.with(CampfireBlock.LIT, true));
+        fires.put(pos.toImmutable(), 2400);
+        for (ServerPlayerEntity q : online()) if (players.containsKey(q.getUuid())) effect(q, StatusEffects.FIRE_RESISTANCE, 60, 0);
+        consumeHeld(p);
+        Ents.playAt(w, Vec3d.ofCenter(pos), "minecraft:item.flintandsteel.use", 1, 1);
+        notice(p, "Костёр разожжён на 2 минуты", 1);
+        return ActionResult.SUCCESS;
+    }
+
+    void tickFires(ServerWorld w) {
+        if (fires.isEmpty()) return;
+        if (tick % 20 == 0) {
+            for (ServerPlayerEntity p : online()) if (players.containsKey(p.getUuid())) effect(p, StatusEffects.FIRE_RESISTANCE, 60, 0);
+        }
+        boolean out = false;
+        Iterator<Map.Entry<BlockPos, Integer>> it = fires.entrySet().iterator();
+        while (it.hasNext()) {
+            Map.Entry<BlockPos, Integer> e = it.next();
+            BlockPos pos = e.getKey();
+            BlockState b = w.getBlockState(pos);
+            if (!(b.getBlock() instanceof CampfireBlock) || !b.get(CampfireBlock.LIT)) {
+                it.remove(); fireTouched.remove(pos);
+                out = true;
+                continue;
+            }
+            int left = e.getValue() - 1;
+            if (left <= 0) {
+                w.setBlockState(pos, b.with(CampfireBlock.LIT, false));
+                Ents.playAt(w, Vec3d.ofCenter(pos), "minecraft:block.fire.extinguish", 1, 1);
+                it.remove(); fireTouched.remove(pos);
+                out = true;
+                continue;
+            }
+            e.setValue(left);
+            Box zone = new Box(pos.getX(), pos.getY(), pos.getZ(), pos.getX() + 1, pos.getY() + 2, pos.getZ() + 1);
+            Set<UUID> touched = fireTouched.computeIfAbsent(pos, k -> new HashSet<>());
+            for (ServerPlayerEntity p : online()) {
+                PState s = players.get(p.getUuid());
+                if (s == null || p.isSpectator() || (s.role != Role.PEACEFUL && s.role != Role.POLICE)) continue;
+                if (p.getBoundingBox().intersects(zone)) {
+                    if (touched.add(p.getUuid())) hurt(p, null, 1);
+                } else touched.remove(p.getUuid());
+            }
+        }
+        if (out && fires.isEmpty()) noticeRole(Role.MANIAC, "Уголь снова доступен", 3);
+    }
+
     public void placeRubilnik(Vec3d pos, float yaw) {
         cfg.rubilnik = String.format(Locale.ROOT, "%.3f,%.3f,%.3f,%.1f", pos.x, pos.y, pos.z, yaw);
         cfg.save();
@@ -1001,6 +1125,7 @@ public final class Game {
         if (itemsGlow > 0 && --itemsGlow == 0) setItemsGlow(false);
 
         location.tick(w);
+        tickFires(w);
         tickTraps(w);
         if (cfg.newYear) tickSnowballs(w);
 
@@ -1221,13 +1346,15 @@ public final class Game {
     }
 
     public void onJoin(ServerPlayerEntity p) {
-        if (running() && !players.containsKey(p.getUuid())) {
+        if (players.containsKey(p.getUuid())) return;
+        p.changeGameMode(GameMode.ADVENTURE);
+        joinTeam(p, "hub");
+        p.teleport(world(), Lobby.POS.x, Lobby.POS.y, Lobby.POS.z, Set.of(), 0, 0, true);
+        if (running()) {
             PState s = st(p);
             s.role = Role.DEAD;
             s.name = p.getGameProfile().getName();
-            p.changeGameMode(GameMode.SPECTATOR);
-            joinTeam(p, "hub");
-            notice(p, "Идёт игра — вы наблюдатель. Если вызовут полицию, вы присоединитесь к ней", 0);
+            notice(p, "Идёт игра — вы ждёте в лобби. Если вызовут полицию, вы присоединитесь к ней", 0);
         }
     }
 

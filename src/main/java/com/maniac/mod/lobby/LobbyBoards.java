@@ -44,6 +44,7 @@ public final class LobbyBoards {
         INTS.put("maniac_stamina_jump", new IntSetting("maniacStaminaJump", 0, 100, 5));
         INTS.put("maniac_stamina_sprint", new IntSetting("maniacStaminaSprint", 0, 50, 1));
 
+        BOOLS.put("game_time_interaction", "gameTimer");
         BOOLS.put("time_game_interaction", "gameTimer");
         BOOLS.put("infection_interaction", "infection");
         BOOLS.put("camera_interaction", "cameras");
@@ -95,7 +96,7 @@ public final class LobbyBoards {
         for (String t : e.getCommandTags()) {
             String msg = EXPLAIN.get(t);
             if (msg != null) {
-                LobbyMessages.send(p, msg);
+                if (!g.throttled(p, "msg:" + msg)) LobbyMessages.send(p, msg);
                 return true;
             }
         }
@@ -105,13 +106,13 @@ public final class LobbyBoards {
     boolean use(ServerPlayerEntity p, Entity e, String t) {
         String social = SOCIAL.get(t);
         if (social != null) {
-            LobbyMessages.send(p, social);
+            if (!g.throttled(p, "msg:" + social)) LobbyMessages.send(p, social);
             Ents.play(p, "minecraft:ui.button.click", 1, 1);
             return true;
         }
         if (t.equals("start_button")) {
             String err = g.start();
-            if (err != null) p.sendMessage(Text.literal(err).formatted(Formatting.RED), true);
+            if (err != null) bar(p, err, Formatting.RED);
             return true;
         }
         if (t.equals("admin_setter")) {
@@ -123,7 +124,7 @@ public final class LobbyBoards {
             return true;
         }
         if (t.equals("location_more_int") || t.equals("location_less_int")) {
-            p.sendMessage(Text.literal("Доступна одна локация: Лагерь").formatted(Formatting.GRAY), true);
+            bar(p, "Доступна одна локация: Лагерь", Formatting.GRAY);
             return true;
         }
         String preset = PRESETS.get(t);
@@ -165,21 +166,25 @@ public final class LobbyBoards {
         refresh();
     }
 
+    void bar(ServerPlayerEntity p, String text, Formatting color) {
+        if (!g.throttled(p, text)) p.sendMessage(Text.literal(text).formatted(color), true);
+    }
+
     boolean admin(ServerPlayerEntity p) {
         if (p.hasPermissionLevel(2) || p.getCommandTags().contains("admin")) return true;
-        p.sendMessage(Text.literal("Настройки может менять только админ").formatted(Formatting.YELLOW), true);
+        bar(p, "Настройки может менять только админ", Formatting.YELLOW);
         return false;
     }
 
     void setAdmin(ServerPlayerEntity p) {
         if (g.cfg.adminSet) {
-            p.sendMessage(Text.literal("Админ уже назначен").formatted(Formatting.YELLOW), true);
+            bar(p, "Админ уже назначен", Formatting.YELLOW);
             return;
         }
         g.cfg.adminSet = true;
         g.cfg.save();
         p.addCommandTag("admin");
-        p.sendMessage(Text.literal("Вы назначены админом").formatted(Formatting.YELLOW), true);
+        bar(p, "Вы назначены админом", Formatting.YELLOW);
     }
 
     void changed(Entity e) {

@@ -68,6 +68,12 @@ public final class Items {
                 .map(l -> (Text) Text.literal(l).styled(st -> st.withColor(0x8A8F98).withItalic(false))).toList()));
     }
 
+    public static ItemStack coal() {
+        ItemStack s = base(net.minecraft.item.Items.COAL, "coal", "coal", name("Уголь", 0x555555));
+        lore(s, "ПКМ по костру — разжечь");
+        return s;
+    }
+
     public static int weight(ItemStack s) {
         String m = mid(s);
         if (m.equals("fuel") || m.equals("motor_full")) return 3;

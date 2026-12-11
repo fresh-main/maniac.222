@@ -18,6 +18,7 @@ import net.minecraft.server.command.CommandManager;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.text.Text;
 import net.minecraft.util.ActionResult;
+import net.minecraft.util.Hand;
 
 public class ManiacMod implements ModInitializer {
     @Override
@@ -30,7 +31,7 @@ public class ManiacMod implements ModInitializer {
         ServerTickEvents.END_SERVER_TICK.register(s -> g.tick());
 
         UseEntityCallback.EVENT.register((p, w, hand, e, hit) -> {
-            if (w.isClient || !(p instanceof ServerPlayerEntity sp)) return ActionResult.PASS;
+            if (w.isClient || hit == null || hand != Hand.MAIN_HAND || !(p instanceof ServerPlayerEntity sp)) return ActionResult.PASS;
             ActionResult board = g.lobby.boards.onUse(sp, e);
             return board != null ? board : g.onUseEntity(sp, e);
         });
@@ -93,6 +94,12 @@ public class ManiacMod implements ModInitializer {
                     ServerPlayerEntity p = c.getSource().getPlayerOrThrow();
                     g.placeRubilnik(p.getPos(), p.getYaw());
                     c.getSource().sendFeedback(() -> Text.literal("Рубильник поставлен здесь"), false);
+                    return 1;
+                }))
+                .then(CommandManager.literal("coal").executes(c -> {
+                    ServerPlayerEntity p = c.getSource().getPlayerOrThrow();
+                    g.placeCoalPile(p.getPos(), p.getYaw());
+                    c.getSource().sendFeedback(() -> Text.literal("Куча угля поставлена здесь"), false);
                     return 1;
                 }))
                 .then(CommandManager.literal("clean").executes(c -> {
