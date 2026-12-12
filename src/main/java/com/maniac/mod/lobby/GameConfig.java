@@ -36,6 +36,8 @@ public class GameConfig {
     public String rubilnik = "";
     public String coalPile = "";
     public String shop = "";
+    public String leverVents = "";
+    public String leverCold = "";
     public int maxPolicemen = 3;
     public boolean safeZones = true;
     public int survivorStamina = 500, survivorStaminaJump = 50, survivorStaminaSprint = 3;

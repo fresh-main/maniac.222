@@ -66,11 +66,31 @@ public final class Net {
         @Override public Id<? extends CustomPayload> getId() { return ID; }
     }
 
+    /** Client → server: the crawl key was pressed or released. */
+    public record CrawlKey(boolean down) implements CustomPayload {
+        public static final Id<CrawlKey> ID = new Id<>(Identifier.of("maniac", "crawl_key"));
+        public static final PacketCodec<RegistryByteBuf, CrawlKey> CODEC = PacketCodec.of(
+                (p, b) -> b.writeBoolean(p.down),
+                b -> new CrawlKey(b.readBoolean()));
+        @Override public Id<? extends CustomPayload> getId() { return ID; }
+    }
+
+    /** Server → clients: whether a player is crawling (key held or forced by a mechanic). */
+    public record CrawlSync(java.util.UUID player, boolean crawling) implements CustomPayload {
+        public static final Id<CrawlSync> ID = new Id<>(Identifier.of("maniac", "crawl_sync"));
+        public static final PacketCodec<RegistryByteBuf, CrawlSync> CODEC = PacketCodec.of(
+                (p, b) -> { b.writeUuid(p.player); b.writeBoolean(p.crawling); },
+                b -> new CrawlSync(b.readUuid(), b.readBoolean()));
+        @Override public Id<? extends CustomPayload> getId() { return ID; }
+    }
+
     public static void register() {
         PayloadTypeRegistry.playS2C().register(Hud.ID, Hud.CODEC);
         PayloadTypeRegistry.playS2C().register(Notice.ID, Notice.CODEC);
         PayloadTypeRegistry.playS2C().register(Coins.ID, Coins.CODEC);
         PayloadTypeRegistry.playS2C().register(ConfigSync.ID, ConfigSync.CODEC);
         PayloadTypeRegistry.playC2S().register(Action.ID, Action.CODEC);
+        PayloadTypeRegistry.playC2S().register(CrawlKey.ID, CrawlKey.CODEC);
+        PayloadTypeRegistry.playS2C().register(CrawlSync.ID, CrawlSync.CODEC);
     }
 }

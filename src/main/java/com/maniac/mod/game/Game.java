@@ -1,7 +1,11 @@
 package com.maniac.mod.game;
 
+import org.joml.Quaternionf;
+import net.minecraft.item.ModelTransformationMode;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.CampfireBlock;
+import com.maniac.mod.game.lever.LeverController;
+import com.maniac.mod.game.vent.VentSystem;
 import com.maniac.mod.lobby.GameConfig;
 import com.maniac.mod.lobby.Lobby;
 import com.maniac.mod.location.Location;
@@ -83,6 +87,8 @@ public final class Game {
     public final Lobby lobby = new Lobby(this);
     public final Shop shop = new Shop(this);
     final List<Grenade> grenades = new ArrayList<>();
+    public final VentSystem vents = new VentSystem(this);
+    public final LeverController levers = new LeverController(this);
 
     // objectives
     boolean blackout; int blackoutCd; UUID rubilnikModel;
@@ -103,10 +109,10 @@ public final class Game {
         public int stun, crowbarCd, glowCd, hitCd;
         public String holdKey; int holdTicks; long holdLast; int holdNeed; String holdLabel = "";
         // camera
-        public boolean inCam; int camIdx, camTime, camCd; Vec3d camOrigin; float camYaw, camPitch; UUID doll;
+        public boolean inCam; int camIdx, camTime, camCd; Vec3d camOrigin; float camYaw, camPitch; UUID doll, dollModel;
         // traps
         public int[] bearCd = new int[2], wireCd = new int[2]; Vec3d wireA; UUID wirePost; int wirePending;
-        public int shock, down; UUID downShulker; public boolean overweight;
+        public int shock, down; public boolean overweight;
         public int hbTier, hbT;
         public String name = "";
         // shop upgrades (copied at round start)
@@ -131,7 +137,7 @@ public final class Game {
     boolean isActive(PlayerEntity p) { Role r = role(p); return r == Role.PEACEFUL || r == Role.MANIAC || r == Role.POLICE; }
     boolean hunt() { return phase == Phase.HUNT; }
 
-    List<ServerPlayerEntity> online() { return server.getPlayerManager().getPlayerList(); }
+    public List<ServerPlayerEntity> online() { return server.getPlayerManager().getPlayerList(); }
     public List<ServerPlayerEntity> withRole(Role r) {
         List<ServerPlayerEntity> l = new ArrayList<>();
         for (ServerPlayerEntity p : online()) if (role(p) == r) l.add(p);
@@ -282,6 +288,7 @@ public final class Game {
         team(sb, "man_peaceful", Formatting.GREEN);
         team(sb, "man_police", Formatting.BLUE);
         team(sb, "man_hub", Formatting.GRAY);
+        team(sb, "man_vent", Formatting.GREEN).setCollisionRule(AbstractTeam.CollisionRule.NEVER);
     }
 
     Team team(ServerScoreboard sb, String name, Formatting color) {
@@ -293,7 +300,7 @@ public final class Game {
         return t;
     }
 
-    void joinTeam(ServerPlayerEntity p, String name) {
+    public void joinTeam(ServerPlayerEntity p, String name) {
         ServerScoreboard sb = server.getScoreboard();
         String id = "man_" + name;
         Team t = sb.getTeam(id);
@@ -334,12 +341,17 @@ public final class Game {
             if (b.getBlock() instanceof CampfireBlock && b.get(CampfireBlock.LIT)) w.setBlockState(pos, b.with(CampfireBlock.LIT, false));
         }
         fires.clear(); fireTouched.clear(); coalModel = null;
+        vents.reset(w);
+        levers.reset(w);
+        Crawl.dropAll(server);
         location.reset(w);
     }
 
     // ============================================================ world spawning
     void spawnWorld(ServerWorld w) {
         location.generateItems(w);
+        vents.spawn(w);
+        levers.spawn(w);
         location.spawnEscapes(w);
         if (cfg.blackout) spawnRubilnik(w);
         spawnCoalPile(w);
@@ -478,12 +490,17 @@ public final class Game {
         if (!running()) return false;
         PState s = st(p);
         String mid = Items.mid(stack);
+        if (mid.equals("radio") && s.role == Role.PEACEFUL && s.stun <= 0 && !location.policeCalled() && !throttled(p, "radio_ring")) {
+            Ents.playAt(world(), p.getPos(), "minecraft:block.note_block.pling", 10, 0.5f);
+            noticeRole(Role.PEACEFUL, "[Рация] Вызов полиции...", 3);
+        }
         if (mid.equals("stun_grenade") || mid.equals("shears")) {
             if (!isActive(p) || s.stun > 0) return true;
             if (mid.equals("stun_grenade")) throwGrenade(p, stack);
             else useShears(p, stack);
             return true;
         }
+
         if (s.role != Role.MANIAC) return false;
         if (s.stun > 0) return true;
         ServerWorld w = world();
@@ -602,7 +619,8 @@ public final class Game {
         if (!isActive(attacker) || a.stun > 0) return true;
         if (a.hitCd > 0) return true;
         // body doll left behind by a camera viewer
-        if (target instanceof ArmorStandEntity && a.role == Role.MANIAC) {
+        if (target instanceof InteractionEntity && a.role == Role.MANIAC) {
+            if (!Items.mid(held(attacker)).equals("axe")) return true;
             for (ServerPlayerEntity v : online()) {
                 PState vs = st(v);
                 if (vs.inCam && target.getUuid().equals(vs.doll)) {
@@ -664,7 +682,7 @@ public final class Game {
 
     public boolean allowDamage(ServerPlayerEntity p) { return !running() || !players.containsKey(p.getUuid()) || allowDamage; }
 
-    void hurt(ServerPlayerEntity p, ServerPlayerEntity by, float amount) {
+    public void hurt(ServerPlayerEntity p, ServerPlayerEntity by, float amount) {
         allowDamage = true;
         try {
             ServerWorld w = world();
@@ -696,6 +714,8 @@ public final class Game {
         PState s = st(p);
         if (!isActive(p)) return;
         ServerWorld w = world();
+        vents.evict(p.getUuid());
+        Crawl.drop(server, p.getUuid());
         if (s.inCam) endCamera(p, s, false);
         p.setHealth(p.getMaxHealth());
         Role was = s.role;
@@ -1014,17 +1034,11 @@ public final class Game {
         ServerWorld w = world();
         s.inCam = true; s.camIdx = 0; s.camTime = 40 * 20;
         s.camOrigin = p.getPos(); s.camYaw = p.getYaw(); s.camPitch = p.getPitch();
-        ArmorStandEntity doll = EntityType.ARMOR_STAND.create(w, SpawnReason.COMMAND);
-        if (doll != null) {
-            doll.refreshPositionAndAngles(s.camOrigin.x, s.camOrigin.y, s.camOrigin.z, s.camYaw, 0);
-            ItemStack head = new ItemStack(net.minecraft.item.Items.PLAYER_HEAD);
-            head.set(DataComponentTypes.PROFILE, new ProfileComponent(p.getGameProfile()));
-            doll.equipStack(EquipmentSlot.HEAD, head);
-            doll.setCustomName(Text.literal(s.name).formatted(Formatting.GRAY));
-            doll.addCommandTag(Ents.TAG);
-            w.spawnEntity(doll);
-            s.doll = doll.getUuid();
-        }
+        var dollModel = Ents.display(w, s.camOrigin, model("man_camera"), ModelTransformationMode.NONE, s.camYaw,
+                new Vector3f(0, 0.5f, 0), new Quaternionf(), new Vector3f(0.97f));
+        InteractionEntity dollHitbox = Ents.interaction(w, s.camOrigin, 0.6f, 1.8f);
+        if (dollModel != null) s.dollModel = dollModel.getUuid();
+        if (dollHitbox != null) s.doll = dollHitbox.getUuid();
         p.changeGameMode(GameMode.SPECTATOR);
         p.setCameraEntity(cameras.get(0));
         Ents.play(p, "custom.sounds.camera_beep", 0.6f, 1);
@@ -1043,13 +1057,25 @@ public final class Game {
         s.inCam = false;
         s.camCd = overheat ? 15 * 20 : 5 * 20;
         Ents.kill(world(), s.doll);
-        s.doll = null;
+        Ents.kill(world(), s.dollModel);
+        s.doll = null; s.dollModel = null;
         p.setCameraEntity(p);
         p.changeGameMode(GameMode.ADVENTURE);
         if (s.camOrigin != null) p.teleport(world(), s.camOrigin.x, s.camOrigin.y, s.camOrigin.z, Set.of(), s.camYaw, s.camPitch, true);
     }
 
     // ============================================================ highlight
+    public Role roleOf(UUID id) {
+        PState s = players.get(id);
+        return s == null ? Role.NONE : s.role;
+    }
+
+    public boolean canCrawl(ServerPlayerEntity p) {
+        if (!running()) return false;
+        PState s = players.get(p.getUuid());
+        return s != null && (s.role == Role.PEACEFUL || s.role == Role.POLICE || s.role == Role.MANIAC) && !s.inCam;
+    }
+
     public boolean onSwapHands(ServerPlayerEntity p) {
         if (!running() || role(p) != Role.PEACEFUL) return false;
         highlight(p);
@@ -1123,16 +1149,7 @@ public final class Game {
         s.down = 60;
         effect(p, StatusEffects.SLOWNESS, 60, 6);
         effect(p, StatusEffects.JUMP_BOOST, 60, 128);
-        ShulkerEntity sh = EntityType.SHULKER.create(world(), SpawnReason.COMMAND);
-        if (sh != null) {
-            sh.refreshPositionAndAngles(p.getX(), p.getY() + 1, p.getZ(), 0, 0);
-            sh.setAiDisabled(true); sh.setNoGravity(true); sh.setInvulnerable(true); sh.setSilent(true);
-            sh.setPersistent();
-            sh.addStatusEffect(new StatusEffectInstance(StatusEffects.INVISIBILITY, 200, 0, false, false));
-            sh.addCommandTag(Ents.TAG);
-            world().spawnEntity(sh);
-            s.downShulker = sh.getUuid();
-        }
+        Crawl.set(server, p.getUuid(), "knock", true);
         Ents.playAt(world(), p.getPos(), "minecraft:entity.player.big_fall", 0.8f, 1);
         notice(p, "Вас сбили снежком!", 3);
     }
@@ -1164,6 +1181,8 @@ public final class Game {
 
         location.tick(w);
         tickFires(w);
+        vents.tick(w);
+        levers.tick(w);
         tickTraps(w);
         tickGrenades(w);
         if (cfg.newYear) tickSnowballs(w);
@@ -1196,10 +1215,8 @@ public final class Game {
         // knock-down crawl
         if (s.down > 0) {
             s.down--;
-            Entity sh = w.getEntity(s.downShulker);
-            if (sh != null) sh.requestTeleport(p.getX(), p.getY() + 1, p.getZ());
             if (tick % 4 == 0) w.spawnParticles(ParticleTypes.SNOWFLAKE, p.getX(), p.getY() + 0.3, p.getZ(), 2, 0.3, 0.1, 0.3, 0.01);
-            if (s.down == 0) { Ents.kill(w, s.downShulker); s.downShulker = null; }
+            if (s.down == 0) Crawl.set(server, p.getUuid(), "knock", false);
         }
         if (s.shock > 0) {
             s.shock--;
@@ -1212,6 +1229,7 @@ public final class Game {
             if (cfg.stamina) tickStamina(p, s);
             if ((blackout || cfg.darkMap) && !s.inCam) effect(p, StatusEffects.DARKNESS, 40, 0);
             if (tick % 20 == 0) tickCarry(p, s);
+            if (s.role == Role.PEACEFUL && p.isUsingItem() && Items.mid(p.getActiveItem()).equals("radio")) radioDialogue(p);
             if (r == Role.PEACEFUL) {
                 if (tick % 5 == 0) tickHeartbeat(p, s);
                 Box box = p.getBoundingBox();
@@ -1227,6 +1245,23 @@ public final class Game {
                     w.spawnParticles(p, new DustParticleEffect(0xFF2020, 1.2f), true, cam.getX(), cam.getY() + 0.6, cam.getZ(), 1, 0, 0, 0, 0);
             }
         }
+    }
+
+    void radioDialogue(ServerPlayerEntity p) {
+        int left = p.getItemUseTimeLeft();
+        boolean police = left == 199 || left == 120 || left == 40;
+        String line = switch (left) {
+            case 199 -> "Алло, вас слышно?";
+            case 160 -> "Помогите, маньяк держит нас здесь!";
+            case 120 -> "Приняли. Направляем помощь.";
+            case 80 -> "Пожалуйста, поторопитесь!";
+            case 40 -> "Держитесь, помощь уже в пути.";
+            default -> null;
+        };
+        if (line == null) return;
+        Text msg = Text.literal(police ? "[Полиция] " : "[Вы] ").formatted(police ? Formatting.BLUE : Formatting.GREEN)
+                .append(Text.literal(line).formatted(Formatting.YELLOW));
+        for (ServerPlayerEntity q : withRole(Role.PEACEFUL)) q.sendMessage(msg, true);
     }
 
     int staminaMax(PState s) {
@@ -1465,10 +1500,11 @@ public final class Game {
 
     public void onLeave(ServerPlayerEntity p) {
         lobby.forget(p.getGameProfile().getName());
+        vents.evict(p.getUuid());
+        Crawl.drop(server, p.getUuid());
         PState s = players.get(p.getUuid());
         if (s == null) return;
         if (s.inCam) endCamera(p, s, false);
-        if (s.downShulker != null) Ents.kill(world(), s.downShulker);
         if (isActive(p)) { s.role = Role.DEAD; checkEnd(); }
     }
 

@@ -1,5 +1,6 @@
 package com.maniac.mod;
 
+import com.maniac.mod.game.Crawl;
 import com.maniac.mod.game.Game;
 import com.maniac.mod.net.Net;
 import com.mojang.brigadier.arguments.StringArgumentType;
@@ -35,7 +36,11 @@ public class ManiacMod implements ModInitializer {
             ActionResult shop = g.shop.onUse(sp, e);
             if (shop != null) return shop;
             ActionResult board = g.lobby.boards.onUse(sp, e);
-            return board != null ? board : g.onUseEntity(sp, e);
+            if (board != null) return board;
+            ActionResult vent = g.vents.onUse(sp, e);
+            if (vent != null) return vent;
+            ActionResult lever = g.levers.onUse(sp, e);
+            return lever != null ? lever : g.onUseEntity(sp, e);
         });
         UseBlockCallback.EVENT.register((p, w, hand, hit) ->
                 !w.isClient && p instanceof ServerPlayerEntity sp ? g.onUseBlock(sp, hit.getBlockPos()) : ActionResult.PASS);
@@ -47,9 +52,14 @@ public class ManiacMod implements ModInitializer {
                 !(e instanceof ServerPlayerEntity sp) || g.allowDamage(sp));
         ServerLivingEntityEvents.ALLOW_DEATH.register((e, src, amt) ->
                 !(e instanceof ServerPlayerEntity sp) || g.onDeath(sp));
-        ServerPlayConnectionEvents.JOIN.register((h, s, srv) -> g.onJoin(h.player));
+        ServerPlayConnectionEvents.JOIN.register((h, s, srv) -> { g.onJoin(h.player); Crawl.sendAll(h.player); });
         ServerPlayConnectionEvents.DISCONNECT.register((h, srv) -> g.onLeave(h.player));
 
+        ServerPlayNetworking.registerGlobalReceiver(Net.CrawlKey.ID, (pl, ctx) -> {
+            ServerPlayerEntity p = ctx.player();
+            Crawl.set(p.server, p.getUuid(), "key", pl.down() && g.canCrawl(p));
+            Crawl.echo(p);
+        });
         ServerPlayNetworking.registerGlobalReceiver(Net.Action.ID, (pl, ctx) -> {
             ServerPlayerEntity p = ctx.player();
             switch (pl.action()) {
@@ -98,6 +108,72 @@ public class ManiacMod implements ModInitializer {
                     c.getSource().sendFeedback(() -> Text.literal("Рубильник поставлен здесь"), false);
                     return 1;
                 }))
+                .then(CommandManager.literal("rubilnik").executes(c -> {
+                    ServerPlayerEntity p = c.getSource().getPlayerOrThrow();
+                    g.placeRubilnik(p.getPos(), p.getYaw());
+                    c.getSource().sendFeedback(() -> Text.literal("Рубильник поставлен здесь"), false);
+                    return 1;
+                }))
+                .then(CommandManager.literal("lever")
+                        .then(CommandManager.literal("vents").executes(c -> {
+                            ServerPlayerEntity p = c.getSource().getPlayerOrThrow();
+                            g.levers.place("vents", p.getPos(), p.getYaw());
+                            c.getSource().sendFeedback(() -> Text.literal("Рычаг блокировки выходов поставлен здесь"), false);
+                            return 1;
+                        }))
+                        .then(CommandManager.literal("cold").executes(c -> {
+                            ServerPlayerEntity p = c.getSource().getPlayerOrThrow();
+                            g.levers.place("cold", p.getPos(), p.getYaw());
+                            c.getSource().sendFeedback(() -> Text.literal("Рычаг холодного воздуха поставлен здесь"), false);
+                            return 1;
+                        })))
+                .then(CommandManager.literal("vent")
+                        .then(CommandManager.literal("add").then(CommandManager.argument("id", StringArgumentType.word()).executes(c -> {
+                            ServerPlayerEntity p = c.getSource().getPlayerOrThrow();
+                            String id = StringArgumentType.getString(c, "id");
+                            boolean ok = g.vents.add(id, p.getPos(), p.getYaw());
+                            c.getSource().sendFeedback(() -> Text.literal(ok ? "Вентиляция «" + id + "» добавлена" : "Такой id уже есть"), false);
+                            return ok ? 1 : 0;
+                        })))
+                        .then(CommandManager.literal("back").then(CommandManager.argument("id", StringArgumentType.word()).executes(c -> {
+                            ServerPlayerEntity p = c.getSource().getPlayerOrThrow();
+                            String id = StringArgumentType.getString(c, "id");
+                            boolean ok = g.vents.setBack(id, p.getPos());
+                            c.getSource().sendFeedback(() -> Text.literal(ok ? "Задняя точка «" + id + "» перенесена сюда" : "Нет такого блока"), false);
+                            return ok ? 1 : 0;
+                        })))
+                        .then(CommandManager.literal("link").then(CommandManager.argument("a", StringArgumentType.word())
+                                .then(CommandManager.argument("b", StringArgumentType.word()).executes(c -> {
+                                    boolean ok = g.vents.link(StringArgumentType.getString(c, "a"), StringArgumentType.getString(c, "b"), true);
+                                    c.getSource().sendFeedback(() -> Text.literal(ok ? "Блоки связаны" : "Проверьте id"), false);
+                                    return ok ? 1 : 0;
+                                }))))
+                        .then(CommandManager.literal("unlink").then(CommandManager.argument("a", StringArgumentType.word())
+                                .then(CommandManager.argument("b", StringArgumentType.word()).executes(c -> {
+                                    boolean ok = g.vents.link(StringArgumentType.getString(c, "a"), StringArgumentType.getString(c, "b"), false);
+                                    c.getSource().sendFeedback(() -> Text.literal(ok ? "Связь убрана" : "Проверьте id"), false);
+                                    return ok ? 1 : 0;
+                                }))))
+                        .then(CommandManager.literal("remove").then(CommandManager.argument("id", StringArgumentType.word()).executes(c -> {
+                            boolean ok = g.vents.remove(StringArgumentType.getString(c, "id"));
+                            c.getSource().sendFeedback(() -> Text.literal(ok ? "Блок удалён" : "Нет такого блока"), false);
+                            return ok ? 1 : 0;
+                        })))
+                        .then(CommandManager.literal("list").executes(c -> {
+                            java.util.List<String> lines = g.vents.describe();
+                            c.getSource().sendFeedback(() -> Text.literal(lines.isEmpty() ? "Блоков вентиляции нет" : String.join("\n", lines)), false);
+                            return lines.size();
+                        }))
+                        .then(CommandManager.literal("lock").executes(c -> {
+                            g.vents.lockVents(true);
+                            c.getSource().sendFeedback(() -> Text.literal("Выходы из вентиляции закрыты"), false);
+                            return 1;
+                        }))
+                        .then(CommandManager.literal("unlock").executes(c -> {
+                            g.vents.lockVents(false);
+                            c.getSource().sendFeedback(() -> Text.literal("Выходы из вентиляции открыты"), false);
+                            return 1;
+                        })))
                 .then(CommandManager.literal("shop").executes(c -> {
                     ServerPlayerEntity p = c.getSource().getPlayerOrThrow();
                     g.shop.place(p.getPos(), p.getYaw());
@@ -116,6 +192,12 @@ public class ManiacMod implements ModInitializer {
                             c.getSource().sendFeedback(() -> Text.literal(t.getGameProfile().getName() + ": " + pr.coins + " монет"), false);
                             return 1;
                         }))))
+                .then(CommandManager.literal("coal").executes(c -> {
+                    ServerPlayerEntity p = c.getSource().getPlayerOrThrow();
+                    g.placeCoalPile(p.getPos(), p.getYaw());
+                    c.getSource().sendFeedback(() -> Text.literal("Куча угля поставлена здесь"), false);
+                    return 1;
+                }))
                 .then(CommandManager.literal("coal").executes(c -> {
                     ServerPlayerEntity p = c.getSource().getPlayerOrThrow();
                     g.placeCoalPile(p.getPos(), p.getYaw());

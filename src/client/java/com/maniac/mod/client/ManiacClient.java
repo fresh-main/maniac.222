@@ -1,5 +1,6 @@
 package com.maniac.mod.client;
 
+import com.maniac.mod.game.Crawl;
 import com.maniac.mod.net.Net;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -15,7 +16,8 @@ import net.minecraft.client.util.InputUtil;
 import org.lwjgl.glfw.GLFW;
 
 public class ManiacClient implements ClientModInitializer {
-    static KeyBinding camPrev, camNext, settings;
+    static KeyBinding camPrev, camNext, settings, crawl;
+    static boolean crawling;
 
     @Override
     public void onInitializeClient() {
@@ -23,6 +25,7 @@ public class ManiacClient implements ClientModInitializer {
         camPrev = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.maniac.cam_prev", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_LEFT_BRACKET, cat));
         camNext = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.maniac.cam_next", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_BRACKET, cat));
         settings = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.maniac.settings", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_F7, cat));
+        crawl = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.maniac.crawl", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_C, cat));
 
         ClientPlayNetworking.registerGlobalReceiver(Net.Hud.ID, (p, ctx) -> HudState.hud = p);
         ClientPlayNetworking.registerGlobalReceiver(Net.Notice.ID, (p, ctx) -> Toasts.push(p.text(), p.style()));
@@ -32,7 +35,20 @@ public class ManiacClient implements ClientModInitializer {
             if (p.delta() != 0) { HudState.coinDelta = p.delta(); HudState.coinDeltaAt = System.currentTimeMillis(); }
         });
         ClientPlayNetworking.registerGlobalReceiver(Net.ConfigSync.ID, (p, ctx) -> ConfigScreen.receive(p.data(), p.canEdit()));
-        ClientPlayConnectionEvents.DISCONNECT.register((h, c) -> { HudState.hud = null; HudState.coins = -1; });
+
+        // CrawlSync — из HEAD
+        ClientPlayNetworking.registerGlobalReceiver(Net.CrawlSync.ID, (p, ctx) -> {
+            if (p.crawling()) Crawl.CLIENT.add(p.player());
+            else Crawl.CLIENT.remove(p.player());
+        });
+
+        // DISCONNECT — объединяем обе версии
+        ClientPlayConnectionEvents.DISCONNECT.register((h, c) -> {
+            HudState.hud = null;
+            HudState.coins = -1;
+            Crawl.CLIENT.clear();
+            crawling = false;
+        });
 
         HudRenderCallback.EVENT.register(HudRenderer::render);
 
@@ -40,6 +56,13 @@ public class ManiacClient implements ClientModInitializer {
                 w.isClient && HudState.inMatch() && w.getBlockState(hit.getBlockPos()).getBlock() instanceof DoorBlock ? ActionResult.SUCCESS : ActionResult.PASS);
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             if (mc.player == null) return;
+            boolean wantCrawl = mc.currentScreen == null && crawl.isPressed();
+            if (wantCrawl != crawling) {
+                crawling = wantCrawl;
+                if (wantCrawl) Crawl.CLIENT.add(mc.player.getUuid());
+                else Crawl.CLIENT.remove(mc.player.getUuid());
+                if (ClientPlayNetworking.canSend(Net.CrawlKey.ID)) ClientPlayNetworking.send(new Net.CrawlKey(wantCrawl));
+            }
             while (camPrev.wasPressed()) send("cam", "prev");
             while (camNext.wasPressed()) send("cam", "next");
             while (settings.wasPressed()) { send("config", ""); mc.setScreen(new ConfigScreen()); }
