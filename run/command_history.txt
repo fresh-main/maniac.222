@@ -1,0 +1,8 @@
+/gamemode creative
+/maniac shop
+/maniac coins Player724 40
+/maniac coins Player730 40
+/maniac coins Player730 4000
+/maniac shop
+/maniac start
+/maniac shop

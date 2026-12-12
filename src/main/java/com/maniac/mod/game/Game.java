@@ -8,6 +8,7 @@ import com.maniac.mod.location.Location;
 import com.maniac.mod.location.camp.Camp;
 import com.maniac.mod.location.camp.CampLocation;
 import com.maniac.mod.net.Net;
+import com.maniac.mod.shop.Shop;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.block.Blocks;
 import net.minecraft.component.DataComponentTypes;
@@ -80,6 +81,8 @@ public final class Game {
     public final Random rnd = new Random();
     final Location location = new CampLocation(this);
     public final Lobby lobby = new Lobby(this);
+    public final Shop shop = new Shop(this);
+    final List<Grenade> grenades = new ArrayList<>();
 
     // objectives
     boolean blackout; int blackoutCd; UUID rubilnikModel;
@@ -106,6 +109,12 @@ public final class Game {
         public int shock, down; UUID downShulker; public boolean overweight;
         public int hbTier, hbT;
         public String name = "";
+        // shop upgrades (copied at round start)
+        public int bonusHp, staminaBonusPct, dodgePct; public boolean survivorSide;
+    }
+
+    static final class Grenade {
+        UUID entity, owner; Vec3d last; int fuse = 50;
     }
 
     public record Obj(String kind, ItemStack stack, UUID display, Object extra) {}
@@ -200,8 +209,11 @@ public final class Game {
             PState s = st(p);
             s.name = p.getGameProfile().getName();
             s.role = i < maniacs ? Role.MANIAC : Role.PEACEFUL;
+            s.survivorSide = s.role != Role.MANIAC;
+            shop.applyUpgrades(p, s);
             double[] sp = s.role == Role.MANIAC ? mSpawns.get(mi++ % mSpawns.size()) : sSpawns.get(si++ % sSpawns.size());
             prepare(p, s.role);
+            if (s.role == Role.PEACEFUL) shop.giveItems(p);
             p.teleport(w, sp[0] + 0.5, sp[1], sp[2] + 0.5, Set.of(), (float) sp[3], 0, true);
         }
         phase = Phase.RUNNING;
@@ -230,7 +242,7 @@ public final class Game {
         s.stamina = staminaMax(s); s.exhausted = false; s.pillsUsed = 0; s.stun = 0;
         s.lastJumps = p.getStatHandler().getStat(Stats.CUSTOM, Stats.JUMP);
         s.bearCd = new int[2]; s.wireCd = new int[2];
-        int hp = r == Role.MANIAC ? cfg.maniacMaxHp : cfg.playerMaxHp;
+        int hp = r == Role.MANIAC ? cfg.maniacMaxHp : cfg.playerMaxHp + (r == Role.PEACEFUL ? s.bonusHp : 0);
         EntityAttributeInstance mh = p.getAttributeInstance(EntityAttributes.MAX_HEALTH);
         if (mh != null) mh.setBaseValue(Math.max(1, hp));
         p.setHealth(Math.max(1, hp));
@@ -314,7 +326,7 @@ public final class Game {
 
     void resetWorldState(ServerWorld w) {
         Ents.wipe(w);
-        objs.clear(); traps.clear(); cameras.clear();
+        objs.clear(); traps.clear(); cameras.clear(); grenades.clear();
         blackout = false; blackoutCd = 0; rubilnikModel = null; itemsGlow = 0;
         huntLeft = policeLeft = endTimer = 0;
         for (BlockPos pos : fires.keySet()) {
@@ -453,6 +465,8 @@ public final class Game {
         if (!running()) return ActionResult.PASS;
         PState s = st(p);
         if (!isActive(p) || s.stun > 0) return ActionResult.FAIL;
+        if (Items.mid(held(p)).equals("shears")) { useShears(p, held(p)); return ActionResult.SUCCESS; }
+        if (Items.mid(held(p)).equals("stun_grenade")) { throwGrenade(p, held(p)); return ActionResult.SUCCESS; }
         ActionResult fire = lightCampfire(p, s, pos);
         if (fire != null) return fire;
         ActionResult r = location.onUseBlock(p, pos, s);
@@ -464,6 +478,12 @@ public final class Game {
         if (!running()) return false;
         PState s = st(p);
         String mid = Items.mid(stack);
+        if (mid.equals("stun_grenade") || mid.equals("shears")) {
+            if (!isActive(p) || s.stun > 0) return true;
+            if (mid.equals("stun_grenade")) throwGrenade(p, stack);
+            else useShears(p, stack);
+            return true;
+        }
         if (s.role != Role.MANIAC) return false;
         if (s.stun > 0) return true;
         ServerWorld w = world();
@@ -602,6 +622,12 @@ public final class Game {
             if (!Items.mid(held(attacker)).equals("axe")) return true;
             if (attacker.getAttackCooldownProgress(0.5f) < 0.8f) return true;
             attacker.resetLastAttackedTicks();
+            if (v.dodgePct > 0 && rnd.nextInt(100) < v.dodgePct) {
+                Ents.playAt(world(), victim.getPos(), "minecraft:entity.player.attack.nodamage", 1, 1.2f);
+                notice(attacker, "Промах!", 3);
+                notice(victim, "Вы увернулись от удара!", 1);
+                return true;
+            }
             hurt(victim, attacker, hunt() ? 1000 : 2);
             stun(attacker, 100);
             return true;
@@ -618,6 +644,7 @@ public final class Game {
                 }
                 stun(victim, 200);
                 notice(attacker, "Маньяк оглушён на 10 секунд — бегите!", 1);
+                shop.reward(attacker, Shop.R_STUN, "оглушение маньяка");
             } else {
                 stun(victim, cfg.stunSeconds * 20);
             }
@@ -714,6 +741,7 @@ public final class Game {
         p.clearStatusEffects();
         p.changeGameMode(GameMode.SPECTATOR);
         title(p, "ВЫ СБЕЖАЛИ", 0x40D080, how);
+        shop.reward(p, Shop.R_ESCAPE, "побег");
         noticeAll(s.name + " сбежал " + how + "!", 4);
         checkEnd();
     }
@@ -734,6 +762,15 @@ public final class Game {
     void finish(boolean maniacWon, String reason) {
         phase = Phase.ENDING;
         endTimer = 200;
+        for (ServerPlayerEntity p : online()) {
+            PState s = players.get(p.getUuid());
+            if (s == null) continue;
+            boolean alive = s.role == Role.MANIAC || s.role == Role.PEACEFUL || s.role == Role.POLICE || s.role == Role.ESCAPED;
+            boolean maniacSide = s.role == Role.MANIAC || (s.role == Role.DEAD && !s.survivorSide);
+            if (s.role == Role.POLICE) { shop.reward(p, Shop.R_PLAYED, "участие"); continue; }
+            if (maniacWon == maniacSide) shop.reward(p, alive ? Shop.R_WIN : Shop.R_TEAM_WIN, "победа");
+            else shop.reward(p, Shop.R_PLAYED, "участие");
+        }
         for (ServerPlayerEntity p : online()) {
             if (!players.containsKey(p.getUuid())) continue;
             title(p, maniacWon ? "МАНЬЯК ПОБЕДИЛ" : "ВЫЖИВШИЕ ПОБЕДИЛИ", maniacWon ? 0xE03030 : 0x40D080, reason);
@@ -1103,6 +1140,7 @@ public final class Game {
     // ============================================================ tick
     public void tick() {
         if (server == null) return;
+        shop.tick();
         if (phase == Phase.LOBBY) return;
         tick++;
         ServerWorld w = world();
@@ -1127,6 +1165,7 @@ public final class Game {
         location.tick(w);
         tickFires(w);
         tickTraps(w);
+        tickGrenades(w);
         if (cfg.newYear) tickSnowballs(w);
 
         for (ServerPlayerEntity p : online()) {
@@ -1191,7 +1230,7 @@ public final class Game {
     }
 
     int staminaMax(PState s) {
-        return s.role == Role.MANIAC ? cfg.maniacStaminaMax : cfg.survivorStamina;
+        return s.role == Role.MANIAC ? cfg.maniacStaminaMax : cfg.survivorStamina * (100 + s.staminaBonusPct) / 100;
     }
 
     void tickCarry(ServerPlayerEntity p, PState s) {
@@ -1302,6 +1341,72 @@ public final class Game {
             }
             if (remove) { for (UUID u : t.parts) Ents.kill(w, u); it.remove(); }
         }
+    }
+
+    // ============================================================ shop items
+    void throwGrenade(ServerPlayerEntity p, ItemStack stack) {
+        ServerWorld w = world();
+        ItemStack look = stack.copyWithCount(1);
+        stack.decrement(1);
+        SnowballEntity ball = new SnowballEntity(w, p, look);
+        ball.setVelocity(p, p.getPitch(), p.getYaw(), 0, 1.1f, 1f);
+        ball.addCommandTag(Ents.TAG);
+        w.spawnEntity(ball);
+        Grenade gr = new Grenade();
+        gr.entity = ball.getUuid(); gr.owner = p.getUuid(); gr.last = ball.getPos();
+        grenades.add(gr);
+        Ents.playAt(w, p.getPos(), "minecraft:entity.snowball.throw", 1, 0.6f);
+    }
+
+    void tickGrenades(ServerWorld w) {
+        Iterator<Grenade> it = grenades.iterator();
+        while (it.hasNext()) {
+            Grenade gr = it.next();
+            Entity e = w.getEntity(gr.entity);
+            boolean alive = e != null && !e.isRemoved();
+            if (alive) gr.last = e.getPos();
+            if (alive && --gr.fuse > 0) continue;
+            if (alive) e.discard();
+            it.remove();
+            explodeGrenade(w, gr);
+        }
+    }
+
+    void explodeGrenade(ServerWorld w, Grenade gr) {
+        Vec3d at = gr.last;
+        w.spawnParticles(ParticleTypes.FLASH, at.x, at.y + 0.3, at.z, 1, 0, 0, 0, 0);
+        w.spawnParticles(ParticleTypes.CLOUD, at.x, at.y + 0.3, at.z, 30, 1, 0.5, 1, 0.05);
+        Ents.playAt(w, at, "minecraft:entity.firework_rocket.large_blast", 2, 1.4f);
+        ServerPlayerEntity owner = server.getPlayerManager().getPlayer(gr.owner);
+        int hit = 0;
+        for (ServerPlayerEntity m : withRole(Role.MANIAC)) {
+            if (m.getPos().distanceTo(at) > 4) continue;
+            stun(m, 100);
+            hit++;
+        }
+        if (owner != null && hit > 0) {
+            notice(owner, hit == 1 ? "Маньяк оглушён гранатой!" : "Оглушено маньяков: " + hit, 1);
+            shop.reward(owner, Shop.R_STUN * hit, "оглушение маньяка гранатой");
+        }
+    }
+
+    void useShears(ServerPlayerEntity p, ItemStack stack) {
+        ServerWorld w = world();
+        Trap best = null; double bd = 2.5;
+        Vec3d at = p.getPos().add(0, 0.3, 0);
+        for (Trap t : traps) {
+            if (!t.kind.equals("wire")) continue;
+            double d = segDist(at, t.a, t.b);
+            if (d < bd) { bd = d; best = t; }
+        }
+        if (best == null) { if (!throttled(p, "shears")) notice(p, "Рядом нет растяжки", 0); return; }
+        for (UUID u : best.parts) Ents.kill(w, u);
+        traps.remove(best);
+        Ents.playAt(w, p.getPos(), "minecraft:entity.sheep.shear", 1, 1);
+        var n = Items.data(stack);
+        int uses = n.getInt("uses") - 1;
+        if (uses <= 0) { stack.decrement(1); notice(p, "Растяжка обезврежена. Кусачки сломались", 1); }
+        else { n.putInt("uses", uses); Items.setData(stack, n); notice(p, "Растяжка обезврежена (осталось: " + uses + ")", 1); }
     }
 
     static double segDist(Vec3d p, Vec3d a, Vec3d b) {

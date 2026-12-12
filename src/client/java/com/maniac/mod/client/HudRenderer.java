@@ -17,6 +17,7 @@ public final class HudRenderer {
         MinecraftClient mc = MinecraftClient.getInstance();
         Net.Hud h = HudState.hud;
         if (h != null && HudState.inMatch() && !mc.options.hudHidden) draw(ctx, mc, h);
+        if (HudState.coins >= 0 && !mc.options.hudHidden && !HudState.flag(4) && mc.currentScreen == null) coins(ctx, mc.textRenderer);
         Toasts.render(ctx);
     }
 
@@ -141,6 +142,29 @@ public final class HudRenderer {
                 ctx.fill(x, y, x + w, y + 1, (r.nextInt(120) << 24) | (r.nextBoolean() ? 0xFFFFFF : 0x000000));
             }
             ctx.drawCenteredTextWithShadow(tr, "ПОМЕХИ", sw / 2, sh / 2 - 30, 0xFFEF4444);
+        }
+    }
+
+    /** Top-right coin counter with animated count-up and a fading "+N" popup. */
+    static void coins(DrawContext ctx, TextRenderer tr) {
+        int sw = ctx.getScaledWindowWidth();
+        long ms = System.currentTimeMillis();
+        HudState.shownCoins = MathHelper.lerp(0.12f, HudState.shownCoins, HudState.coins);
+        if (Math.abs(HudState.shownCoins - HudState.coins) < 0.5f) HudState.shownCoins = HudState.coins;
+        String t = "⛃ " + Math.round(HudState.shownCoins);
+        long age = ms - HudState.coinDeltaAt;
+        boolean pulse = HudState.coinDelta != 0 && age < 600;
+        int w = tr.getWidth(t) + 14, x = sw - w - 6, y = 6;
+        panel(ctx, x, y, w, 16);
+        ctx.fill(x, y + 15, x + w, y + 16, pulse ? (HudState.coinDelta > 0 ? 0xFF4ADE80 : 0xFFEF4444) : 0xFFF5B83D);
+        ctx.drawTextWithShadow(tr, t, x + 7, y + 4, pulse ? 0xFFFFF3B0 : 0xFFF5D34D);
+        if (HudState.coinDelta != 0 && age < 2000) {
+            int a = (int) (255 * (1 - age / 2000f));
+            if (a > 8) {
+                String d = (HudState.coinDelta > 0 ? "+" : "") + HudState.coinDelta;
+                int col = HudState.coinDelta > 0 ? 0x4ADE80 : 0xEF4444;
+                ctx.drawTextWithShadow(tr, d, x + w - tr.getWidth(d) - 2, y + 20 + (int) (age / 120), (a << 24) | col);
+            }
         }
     }
 

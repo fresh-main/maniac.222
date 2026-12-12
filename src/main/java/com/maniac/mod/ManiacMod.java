@@ -32,6 +32,8 @@ public class ManiacMod implements ModInitializer {
 
         UseEntityCallback.EVENT.register((p, w, hand, e, hit) -> {
             if (w.isClient || hit == null || hand != Hand.MAIN_HAND || !(p instanceof ServerPlayerEntity sp)) return ActionResult.PASS;
+            ActionResult shop = g.shop.onUse(sp, e);
+            if (shop != null) return shop;
             ActionResult board = g.lobby.boards.onUse(sp, e);
             return board != null ? board : g.onUseEntity(sp, e);
         });
@@ -40,7 +42,7 @@ public class ManiacMod implements ModInitializer {
         UseItemCallback.EVENT.register((p, w, hand) ->
                 !w.isClient && p instanceof ServerPlayerEntity sp && g.onUseItem(sp, p.getStackInHand(hand)) ? ActionResult.SUCCESS : ActionResult.PASS);
         AttackEntityCallback.EVENT.register((p, w, hand, e, hit) ->
-                !w.isClient && p instanceof ServerPlayerEntity sp && (g.lobby.boards.onAttack(sp, e) || g.onAttack(sp, e)) ? ActionResult.FAIL : ActionResult.PASS);
+                !w.isClient && p instanceof ServerPlayerEntity sp && (g.shop.onAttack(sp, e) || g.lobby.boards.onAttack(sp, e) || g.onAttack(sp, e)) ? ActionResult.FAIL : ActionResult.PASS);
         ServerLivingEntityEvents.ALLOW_DAMAGE.register((e, src, amt) ->
                 !(e instanceof ServerPlayerEntity sp) || g.allowDamage(sp));
         ServerLivingEntityEvents.ALLOW_DEATH.register((e, src, amt) ->
@@ -96,6 +98,24 @@ public class ManiacMod implements ModInitializer {
                     c.getSource().sendFeedback(() -> Text.literal("Рубильник поставлен здесь"), false);
                     return 1;
                 }))
+                .then(CommandManager.literal("shop").executes(c -> {
+                    ServerPlayerEntity p = c.getSource().getPlayerOrThrow();
+                    g.shop.place(p.getPos(), p.getYaw());
+                    c.getSource().sendFeedback(() -> Text.literal("Магазин поставлен перед вами"), false);
+                    return 1;
+                }))
+                .then(CommandManager.literal("coins").then(CommandManager.argument("player", net.minecraft.command.argument.EntityArgumentType.player())
+                        .then(CommandManager.argument("amount", com.mojang.brigadier.arguments.IntegerArgumentType.integer()).executes(c -> {
+                            ServerPlayerEntity t = net.minecraft.command.argument.EntityArgumentType.getPlayer(c, "player");
+                            int n = com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(c, "amount");
+                            var pr = g.shop.wallet.get(t.getUuid());
+                            int before = pr.coins;
+                            pr.coins = Math.max(0, pr.coins + n);
+                            g.shop.wallet.save();
+                            g.shop.syncCoins(t, pr.coins - before);
+                            c.getSource().sendFeedback(() -> Text.literal(t.getGameProfile().getName() + ": " + pr.coins + " монет"), false);
+                            return 1;
+                        }))))
                 .then(CommandManager.literal("coal").executes(c -> {
                     ServerPlayerEntity p = c.getSource().getPlayerOrThrow();
                     g.placeCoalPile(p.getPos(), p.getYaw());

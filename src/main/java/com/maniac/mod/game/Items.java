@@ -193,6 +193,21 @@ public final class Items {
         return s;
     }
 
+    public static ItemStack stunGrenade() {
+        ItemStack s = base(net.minecraft.item.Items.FIRE_CHARGE, "stun_grenade", null, name("Светошумовая граната", 0xFFDD55));
+        lore(s, "ПКМ — бросить", "Оглушает маньяков в радиусе 4 блоков");
+        return s;
+    }
+
+    public static ItemStack shears() {
+        ItemStack s = base(net.minecraft.item.Items.SHEARS, "shears", null, name("Кусачки", 0xB0B4BC));
+        NbtCompound n = data(s);
+        n.putInt("uses", 2);
+        setData(s, n);
+        lore(s, "ПКМ рядом с растяжкой — перерезать", "Использований: 2");
+        return s;
+    }
+
     public static ItemStack snowball() {
         ItemStack s = base(net.minecraft.item.Items.SNOWBALL, "snowball", null, name("Снежок", 0x88DDFF));
         lore(s, "Попадание сбивает с ног на 3 с");

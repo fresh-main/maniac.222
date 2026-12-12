@@ -1,0 +1,29 @@
+{
+  "9da9c19c-8c76-3722-b34c-263305f5c6ba": {
+    "coins": 40,
+    "stamina": 0,
+    "hp": 0,
+    "dodge": 0,
+    "grenades": 0,
+    "shears": 0,
+    "crowbars": 0
+  },
+  "409ad871-75ba-3dbd-b116-807d64800e7d": {
+    "coins": 3913,
+    "stamina": 3,
+    "hp": 2,
+    "dodge": 3,
+    "grenades": 3,
+    "shears": 3,
+    "crowbars": 3
+  },
+  "a126324d-4d5f-37d1-a7c2-428b903619ef": {
+    "coins": 5,
+    "stamina": 0,
+    "hp": 0,
+    "dodge": 0,
+    "grenades": 0,
+    "shears": 0,
+    "crowbars": 0
+  }
+}

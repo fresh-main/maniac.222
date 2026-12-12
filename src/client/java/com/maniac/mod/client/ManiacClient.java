@@ -26,8 +26,13 @@ public class ManiacClient implements ClientModInitializer {
 
         ClientPlayNetworking.registerGlobalReceiver(Net.Hud.ID, (p, ctx) -> HudState.hud = p);
         ClientPlayNetworking.registerGlobalReceiver(Net.Notice.ID, (p, ctx) -> Toasts.push(p.text(), p.style()));
+        ClientPlayNetworking.registerGlobalReceiver(Net.Coins.ID, (p, ctx) -> {
+            if (HudState.coins < 0) HudState.shownCoins = p.coins();
+            HudState.coins = p.coins();
+            if (p.delta() != 0) { HudState.coinDelta = p.delta(); HudState.coinDeltaAt = System.currentTimeMillis(); }
+        });
         ClientPlayNetworking.registerGlobalReceiver(Net.ConfigSync.ID, (p, ctx) -> ConfigScreen.receive(p.data(), p.canEdit()));
-        ClientPlayConnectionEvents.DISCONNECT.register((h, c) -> HudState.hud = null);
+        ClientPlayConnectionEvents.DISCONNECT.register((h, c) -> { HudState.hud = null; HudState.coins = -1; });
 
         HudRenderCallback.EVENT.register(HudRenderer::render);
 

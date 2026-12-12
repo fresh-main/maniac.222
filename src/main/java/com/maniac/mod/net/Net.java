@@ -48,6 +48,15 @@ public final class Net {
         @Override public Id<? extends CustomPayload> getId() { return ID; }
     }
 
+    /** Player's coin balance; delta != 0 triggers a "+N" flash on the client. */
+    public record Coins(int coins, int delta) implements CustomPayload {
+        public static final Id<Coins> ID = new Id<>(Identifier.of("maniac", "coins"));
+        public static final PacketCodec<RegistryByteBuf, Coins> CODEC = PacketCodec.of(
+                (p, b) -> { b.writeVarInt(p.coins); b.writeVarInt(p.delta); },
+                b -> new Coins(b.readVarInt(), b.readVarInt()));
+        @Override public Id<? extends CustomPayload> getId() { return ID; }
+    }
+
     /** Client → server action. */
     public record Action(String action, String arg) implements CustomPayload {
         public static final Id<Action> ID = new Id<>(Identifier.of("maniac", "action"));
@@ -60,6 +69,7 @@ public final class Net {
     public static void register() {
         PayloadTypeRegistry.playS2C().register(Hud.ID, Hud.CODEC);
         PayloadTypeRegistry.playS2C().register(Notice.ID, Notice.CODEC);
+        PayloadTypeRegistry.playS2C().register(Coins.ID, Coins.CODEC);
         PayloadTypeRegistry.playS2C().register(ConfigSync.ID, ConfigSync.CODEC);
         PayloadTypeRegistry.playC2S().register(Action.ID, Action.CODEC);
     }
