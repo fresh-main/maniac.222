@@ -15,6 +15,7 @@ public final class VentBlock {
     public List<String> neighbors = new ArrayList<>();
 
     public transient UUID hitbox;
+    public transient UUID model;
     public transient boolean destroyed;
 
     public Vec3d front() {

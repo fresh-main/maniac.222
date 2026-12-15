@@ -38,6 +38,7 @@ public class GameConfig {
     public String shop = "";
     public String leverVents = "";
     public String leverCold = "";
+    public String location = "camp";
     public int maxPolicemen = 3;
     public boolean safeZones = true;
     public int survivorStamina = 500, survivorStaminaJump = 50, survivorStaminaSprint = 3;
@@ -80,6 +81,11 @@ public class GameConfig {
             case "hard" -> { maniacCount = 1; maxPolicemen = 2; medkitsPerPlayer = 1; playerMaxHp = 4; huntSeconds = 180; policeHuntSeconds = 120; gameTimer = false; }
             case "extreme" -> { maniacCount = 1; maxPolicemen = 2; medkitsPerPlayer = 0; playerMaxHp = 2; huntSeconds = 180; policeHuntSeconds = 120; gameTimer = false; }
             default -> {}
+        }
+    }
+    public void location(String name){
+        switch (name){
+
         }
     }
 

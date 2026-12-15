@@ -70,8 +70,10 @@ public final class CampLocation implements Location {
         BlockState bs = w.getBlockState(pos);
         if (bs.getBlock() instanceof DoorBlock) {
             BlockPos lower = bs.get(DoorBlock.HALF) == DoubleBlockHalf.UPPER ? pos.down() : pos;
-            Camp.Lock lock = null;
-            for (Camp.Lock l : locks) for (BlockPos d : l.doors()) if (d.equals(lower) || d.equals(lower.up()) || d.equals(lower.down())) lock = l;
+            Camp.Lock lock = locks.stream()
+                    .filter(l -> l.doors().stream()
+                            .anyMatch(d -> d.equals(lower) || d.equals(lower.up()) || d.equals(lower.down())))
+                    .findFirst().orElse(null);
             if (lock == null) return ActionResult.PASS;
             if (lock.key().equals("roof")) { g.notice(p, "Дверь на крышу откроется, когда прибудет полиция", 3); return ActionResult.FAIL; }
             if (s.role == Role.MANIAC && !lock.key().equals("crowbar")) {

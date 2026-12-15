@@ -1,5 +1,13 @@
 package com.maniac.mod.game.vent;
 
+import java.util.ArrayDeque;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.block.TrapdoorBlock;
+import net.minecraft.block.Blocks;
+import net.minecraft.block.BlockState;
+import org.joml.Vector3f;
+import org.joml.Quaternionf;
+import net.minecraft.item.ModelTransformationMode;
 import com.maniac.mod.game.Crawl;
 import com.maniac.mod.game.Ents;
 import com.maniac.mod.game.Game;
@@ -38,12 +46,16 @@ public final class VentSystem {
     static final double HOLD = 0.45;
     static final double EXIT_REACH = 2.2;
     static final float LOOK_LIMIT = 75f;
+    /** The model front (rivets side, +Z) must face the player; flip to 180 if the grate looks into the tunnel. */
+    static final float MODEL_YAW_OFFSET = 0f;
 
     record Segment(VentBlock a, VentBlock b) {}
 
     record Hit(Segment seg, Vec3d point, double dist) {}
 
     static final class Session {
+        public Vec3d anchor;
+        public double axis;
         VentBlock entry;
         boolean inside;
         int timer = ENTER_TICKS;
@@ -179,14 +191,22 @@ public final class VentSystem {
         e.addCommandTag(BLOCK_TAG);
         e.addCommandTag(ID_TAG + b.id);
         b.hitbox = e.getUuid();
+        Vec3d origin = b.center().subtract(b.direction().multiply(0.4)).add(0, 0.5, 0);
+        var model = Ents.display(w, origin, g.model("vent"), ModelTransformationMode.FIXED, b.yaw + MODEL_YAW_OFFSET,
+                null, new Quaternionf(), new Vector3f(1, 1, 1));
+        if (model != null) b.model = model.getUuid();
     }
 
     public void reset(ServerWorld w) {
-        for (UUID id : sessions.keySet()) Crawl.set(w.getServer(), id, "vent", false);
+        for (Map.Entry<UUID, Session> en : sessions.entrySet()) {
+            Crawl.set(w.getServer(), en.getKey(), "vent", false);
+        }
         sessions.clear();
         for (VentBlock b : blocks.values()) {
             Ents.kill(w, b.hitbox);
+            Ents.kill(w, b.model);
             b.hitbox = null;
+            b.model = null;
             b.destroyed = false;
         }
         locked = false;
@@ -197,6 +217,15 @@ public final class VentSystem {
         Session s = sessions.remove(playerId);
         if (s == null) return;
         Crawl.set(g.world().getServer(), playerId, "vent", false);
+    }
+
+    public void evict(ServerPlayerEntity p) {
+        evict(p.getUuid());
+    }
+
+    ServerPlayerEntity find(UUID id) {
+        for (ServerPlayerEntity p : g.online()) if (p.getUuid().equals(id)) return p;
+        return null;
     }
 
     // ------------------------------------------------------------------ interaction
@@ -226,7 +255,6 @@ public final class VentSystem {
     }
 
     void leave(ServerPlayerEntity p, Session s, VentBlock b) {
-        if (p.getPos().distanceTo(b.back()) > EXIT_REACH) return;
         if (locked) {
             ServerWorld w = g.world();
             Ents.playAt(w, b.center(), "minecraft:block.chain.hit", 1.2f, 0.7f);
@@ -234,6 +262,7 @@ public final class VentSystem {
             p.sendMessage(Text.literal("Выход закрыт").formatted(Formatting.RED, Formatting.BOLD), true);
             return;
         }
+        if (p.getPos().distanceTo(b.back()) > EXIT_REACH) return;
         exit(p, s, b.front(), b.yaw + 180f);
     }
 
@@ -271,7 +300,6 @@ public final class VentSystem {
                 if (--s.timer <= 0) enterTunnel(w, p, s);
                 continue;
             }
-            tickInside(w, p, s);
         }
     }
 
@@ -284,36 +312,10 @@ public final class VentSystem {
         Vec3d back = b.back();
         p.teleport(w, back.x, back.y, back.z, Set.of(), b.yaw, 0, true);
         s.inside = true;
+        Crawl.set(p.server, p.getUuid(), "vent", false);
         g.joinTeam(p, "vent");
         Ents.playAt(w, back, "minecraft:block.iron_trapdoor.close", 0.8f, 1.2f);
         p.sendMessage(Text.literal("Вы в вентиляции").formatted(Formatting.GRAY), true);
-    }
-
-    void tickInside(ServerWorld w, ServerPlayerEntity p, Session s) {
-        if (p.age % 20 == 0) p.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, 60, 0, false, false, false));
-        Hit h = nearest(p.getPos());
-        if (h == null) {
-            evacuate(w, p, s);
-            return;
-        }
-        float yaw = p.getYaw(), pitch = p.getPitch();
-        if (h.dist() > HOLD) {
-            Vec3d at = h.point();
-            p.teleport(w, at.x, at.y, at.z, Set.of(), yaw, pitch, false);
-            return;
-        }
-        float dirYaw = segmentYaw(h.seg());
-        float forward = MathHelper.wrapDegrees(yaw - dirYaw);
-        float backward = MathHelper.wrapDegrees(yaw - dirYaw - 180f);
-        float newYaw = yaw;
-        if (Math.min(Math.abs(forward), Math.abs(backward)) > LOOK_LIMIT) {
-            boolean fwd = Math.abs(forward) <= Math.abs(backward);
-            float base = fwd ? dirYaw : dirYaw + 180f;
-            float diff = fwd ? forward : backward;
-            newYaw = base + Math.signum(diff) * LOOK_LIMIT;
-        }
-        float newPitch = MathHelper.clamp(pitch, -45f, 60f);
-        if (newYaw != yaw || newPitch != pitch) p.teleport(w, p.getX(), p.getY(), p.getZ(), Set.of(), newYaw, newPitch, false);
     }
 
     // ------------------------------------------------------------------ destroyed blocks
@@ -337,7 +339,9 @@ public final class VentSystem {
         }
         b.destroyed = true;
         Ents.kill(w, b.hitbox);
+        Ents.kill(w, b.model);
         b.hitbox = null;
+        b.model = null;
         for (UUID id : affected) {
             Session s = sessions.get(id);
             ServerPlayerEntity p = g.online().stream().filter(o -> o.getUuid().equals(id)).findFirst().orElse(null);

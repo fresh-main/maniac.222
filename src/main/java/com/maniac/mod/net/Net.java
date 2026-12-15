@@ -9,23 +9,33 @@ import net.minecraft.util.Identifier;
 public final class Net {
     private Net() {}
 
-    /** Full HUD state, sent every 5 ticks to players in a match. */
+    /**
+     * Full HUD state, sent every 2 ticks to players in a match.
+     * chips: one ability per line, "label|key|state|ticks" (state 0 ready, 1 cooldown, 2 active).
+     * flags: 1 exhausted, 2 blackout, 4 camera, 8 static, 16 stunned, 32 frozen, 64 stamina enabled, 128 in vents.
+     */
     public record Hud(byte phase, byte role, float hp, float maxHp, int stamina, int maxStamina,
-                      int timeLeft, int huntLeft, int objectives, String objectiveText,
-                      int holdProgress, String holdLabel, byte heartbeat, int abilityCd,
-                      int camIndex, int camTime, byte flags) implements CustomPayload {
+                      int timeLeft, int huntLeft, int alive, int escaped, int dead, int police,
+                      String chips, int holdProgress, String holdLabel, byte heartbeat,
+                      int camIndex, int camTime, int camCount, int carry, int capacity, int flags) implements CustomPayload {
         public static final Id<Hud> ID = new Id<>(Identifier.of("maniac", "hud"));
         public static final PacketCodec<RegistryByteBuf, Hud> CODEC = PacketCodec.of(Hud::write, Hud::read);
+        public static Hud empty() {
+            return new Hud((byte) 0, (byte) 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, "", (byte) 0, 0, 0, 0, 0, 0, 0);
+        }
         void write(RegistryByteBuf b) {
             b.writeByte(phase); b.writeByte(role); b.writeFloat(hp); b.writeFloat(maxHp);
             b.writeVarInt(stamina); b.writeVarInt(maxStamina); b.writeVarInt(timeLeft); b.writeVarInt(huntLeft);
-            b.writeVarInt(objectives); b.writeString(objectiveText); b.writeVarInt(holdProgress); b.writeString(holdLabel);
-            b.writeByte(heartbeat); b.writeVarInt(abilityCd); b.writeVarInt(camIndex); b.writeVarInt(camTime); b.writeByte(flags);
+            b.writeVarInt(alive); b.writeVarInt(escaped); b.writeVarInt(dead); b.writeVarInt(police);
+            b.writeString(chips); b.writeVarInt(holdProgress); b.writeString(holdLabel); b.writeByte(heartbeat);
+            b.writeVarInt(camIndex); b.writeVarInt(camTime); b.writeVarInt(camCount);
+            b.writeVarInt(carry); b.writeVarInt(capacity); b.writeVarInt(flags);
         }
         static Hud read(RegistryByteBuf b) {
             return new Hud(b.readByte(), b.readByte(), b.readFloat(), b.readFloat(), b.readVarInt(), b.readVarInt(),
-                    b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readString(), b.readVarInt(), b.readString(),
-                    b.readByte(), b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readByte());
+                    b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarInt(),
+                    b.readString(), b.readVarInt(), b.readString(), b.readByte(),
+                    b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarInt());
         }
         @Override public Id<? extends CustomPayload> getId() { return ID; }
     }

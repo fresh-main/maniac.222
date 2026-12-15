@@ -3,6 +3,9 @@
     "com/maniac/mod/mixin/client/InGameHudMixin": {
       "renderExperienceBar": "Lnet/minecraft/class_329;method_1754(Lnet/minecraft/class_332;I)V",
       "renderStatusBars": "Lnet/minecraft/class_329;method_1760(Lnet/minecraft/class_332;)V"
+    },
+    "com/maniac/mod/mixin/client/KeyboardInputMixin": {
+      "tick": "Lnet/minecraft/class_743;method_3129(ZF)V"
     }
   },
   "data": {
@@ -10,6 +13,9 @@
       "com/maniac/mod/mixin/client/InGameHudMixin": {
         "renderExperienceBar": "Lnet/minecraft/class_329;method_1754(Lnet/minecraft/class_332;I)V",
         "renderStatusBars": "Lnet/minecraft/class_329;method_1760(Lnet/minecraft/class_332;)V"
+      },
+      "com/maniac/mod/mixin/client/KeyboardInputMixin": {
+        "tick": "Lnet/minecraft/class_743;method_3129(ZF)V"
       }
     }
   }

@@ -1,4 +1,6 @@
 {
+	"format_version": "26.3",
+	"credit": "Made with Blockbench",
 	"texture_size": [64, 64],
 	"textures": {
 		"0": "item/start_button"
@@ -47,7 +49,7 @@
 			"scale": [0.3, 0.3, 0.3]
 		},
 		"head": {
-			"rotation": [0, 180, 0],
+			"rotation": [0, -180, 0],
 			"translation": [0, 4.5, -8.75],
 			"scale": [0.3, 0.3, 0.3]
 		},

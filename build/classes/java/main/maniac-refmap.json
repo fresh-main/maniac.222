@@ -3,6 +3,9 @@
     "com/maniac/mod/mixin/ItemStackMixin": {
       "finishUsing": "Lnet/minecraft/class_1799;method_7910(Lnet/minecraft/class_1937;Lnet/minecraft/class_1309;)Lnet/minecraft/class_1799;"
     },
+    "com/maniac/mod/mixin/PlayerEntityMixin": {
+      "updatePose": "Lnet/minecraft/class_1657;method_7318()V"
+    },
     "com/maniac/mod/mixin/ServerPlayNetworkHandlerMixin": {
       "onPlayerAction": "Lnet/minecraft/class_3244;method_12066(Lnet/minecraft/class_2846;)V"
     }
@@ -11,6 +14,9 @@
     "named:intermediary": {
       "com/maniac/mod/mixin/ItemStackMixin": {
         "finishUsing": "Lnet/minecraft/class_1799;method_7910(Lnet/minecraft/class_1937;Lnet/minecraft/class_1309;)Lnet/minecraft/class_1799;"
+      },
+      "com/maniac/mod/mixin/PlayerEntityMixin": {
+        "updatePose": "Lnet/minecraft/class_1657;method_7318()V"
       },
       "com/maniac/mod/mixin/ServerPlayNetworkHandlerMixin": {
         "onPlayerAction": "Lnet/minecraft/class_3244;method_12066(Lnet/minecraft/class_2846;)V"

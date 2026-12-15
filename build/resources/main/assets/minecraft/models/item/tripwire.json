@@ -1,233 +1,90 @@
 {
-  "textures": {
-    "wood": "minecraft:block/stripped_dark_oak_log",
-    "wire": "minecraft:block/white_concrete",
-    "particle": "minecraft:block/stripped_dark_oak_log"
-  },
-  "elements": [
-    {
-      "from": [
-        7,
-        0,
-        1
-      ],
-      "to": [
-        9,
-        7,
-        3
-      ],
-      "faces": {
-        "north": {
-          "texture": "#wood"
-        },
-        "east": {
-          "texture": "#wood"
-        },
-        "south": {
-          "texture": "#wood"
-        },
-        "west": {
-          "texture": "#wood"
-        },
-        "up": {
-          "texture": "#wood"
-        },
-        "down": {
-          "texture": "#wood"
-        }
-      }
-    },
-    {
-      "from": [
-        7,
-        0,
-        13
-      ],
-      "to": [
-        9,
-        7,
-        15
-      ],
-      "faces": {
-        "north": {
-          "texture": "#wood"
-        },
-        "east": {
-          "texture": "#wood"
-        },
-        "south": {
-          "texture": "#wood"
-        },
-        "west": {
-          "texture": "#wood"
-        },
-        "up": {
-          "texture": "#wood"
-        },
-        "down": {
-          "texture": "#wood"
-        }
-      }
-    },
-    {
-      "from": [
-        7.6,
-        4,
-        3
-      ],
-      "to": [
-        8.4,
-        4.8,
-        13
-      ],
-      "faces": {
-        "north": {
-          "texture": "#wire"
-        },
-        "east": {
-          "texture": "#wire"
-        },
-        "south": {
-          "texture": "#wire"
-        },
-        "west": {
-          "texture": "#wire"
-        },
-        "up": {
-          "texture": "#wire"
-        },
-        "down": {
-          "texture": "#wire"
-        }
-      }
-    }
-  ],
-  "display": {
-    "gui": {
-      "rotation": [
-        30,
-        45,
-        0
-      ],
-      "translation": [
-        0,
-        -2,
-        0
-      ],
-      "scale": [
-        1.4,
-        1.4,
-        1.4
-      ]
-    },
-    "ground": {
-      "translation": [
-        0,
-        2,
-        0
-      ],
-      "scale": [
-        0.6,
-        0.6,
-        0.6
-      ]
-    },
-    "fixed": {
-      "rotation": [
-        90,
-        0,
-        0
-      ],
-      "translation": [
-        0,
-        0,
-        -2
-      ],
-      "scale": [
-        1,
-        1,
-        1
-      ]
-    },
-    "thirdperson_righthand": {
-      "rotation": [
-        75,
-        45,
-        0
-      ],
-      "translation": [
-        0,
-        2.5,
-        0
-      ],
-      "scale": [
-        0.7,
-        0.7,
-        0.7
-      ]
-    },
-    "thirdperson_lefthand": {
-      "rotation": [
-        75,
-        45,
-        0
-      ],
-      "translation": [
-        0,
-        2.5,
-        0
-      ],
-      "scale": [
-        0.7,
-        0.7,
-        0.7
-      ]
-    },
-    "firstperson_righthand": {
-      "rotation": [
-        20,
-        45,
-        0
-      ],
-      "translation": [
-        0,
-        1,
-        0
-      ],
-      "scale": [
-        0.9,
-        0.9,
-        0.9
-      ]
-    },
-    "firstperson_lefthand": {
-      "rotation": [
-        20,
-        45,
-        0
-      ],
-      "translation": [
-        0,
-        1,
-        0
-      ],
-      "scale": [
-        0.9,
-        0.9,
-        0.9
-      ]
-    },
-    "head": {
-      "translation": [
-        0,
-        -4,
-        0
-      ],
-      "scale": [
-        1,
-        1,
-        1
-      ]
-    }
-  }
+	"format_version": "26.3",
+	"credit": "Made with Blockbench",
+	"textures": {
+		"0": "item/tripwire_post_a",
+		"1": "item/tripwire_post_b",
+		"2": "item/tripwire_cord",
+		"particle": "item/tripwire_post_a"
+	},
+	"elements": [
+		{
+			"name": "Столбик A",
+			"from": [7, 0, 1],
+			"to": [9, 7, 3],
+			"faces": {
+				"north": {"uv": [0, 0, 4, 8], "texture": "#0"},
+				"east": {"uv": [4, 0, 8, 8], "texture": "#0"},
+				"south": {"uv": [8, 0, 12, 8], "texture": "#0"},
+				"west": {"uv": [12, 0, 16, 8], "texture": "#0"},
+				"up": {"uv": [0, 8, 4, 12], "texture": "#0"},
+				"down": {"uv": [4, 8, 8, 12], "texture": "#0"}
+			}
+		},
+		{
+			"name": "Столбик B",
+			"from": [7, 0, 13],
+			"to": [9, 7, 15],
+			"faces": {
+				"north": {"uv": [0, 0, 4, 8], "texture": "#1"},
+				"east": {"uv": [4, 0, 8, 8], "texture": "#1"},
+				"south": {"uv": [8, 0, 12, 8], "texture": "#1"},
+				"west": {"uv": [12, 0, 16, 8], "texture": "#1"},
+				"up": {"uv": [0, 8, 4, 12], "texture": "#1"},
+				"down": {"uv": [4, 8, 8, 12], "texture": "#1"}
+			}
+		},
+		{
+			"name": "Плетёная нить",
+			"from": [7.86, 6, 3],
+			"to": [8.26, 6.4, 13],
+			"rotation": {"angle": 0, "axis": "y", "origin": [0.26, 2, 0]},
+			"faces": {
+				"north": {"uv": [0, 0, 1, 1], "texture": "#2"},
+				"east": {"uv": [0, 0, 16, 1], "texture": "#2"},
+				"south": {"uv": [0, 0, 1, 1], "texture": "#2"},
+				"west": {"uv": [0, 0, 16, 1], "texture": "#2"},
+				"up": {"uv": [0, 0, 1, 16], "texture": "#2"},
+				"down": {"uv": [0, 0, 1, 16], "texture": "#2"}
+			}
+		}
+	],
+	"display": {
+		"thirdperson_righthand": {
+			"rotation": [74, 89, -66],
+			"translation": [-6, 5, 2],
+			"scale": [0.7, 0.7, 0.93]
+		},
+		"thirdperson_lefthand": {
+			"rotation": [74, 89, -66],
+			"translation": [-6, 5.25, 2],
+			"scale": [0.7, 0.7, 0.93]
+		},
+		"firstperson_righthand": {
+			"rotation": [67, 89, -79],
+			"translation": [-8, 5.25, 0],
+			"scale": [0.9, 0.9, 1.11]
+		},
+		"firstperson_lefthand": {
+			"rotation": [67, 89, -79],
+			"translation": [-8, 5.25, 0],
+			"scale": [0.9, 0.9, 1.11]
+		},
+		"ground": {
+			"translation": [0, 2, 0],
+			"scale": [0.6, 0.6, 0.6]
+		},
+		"gui": {
+			"rotation": [30, 110, -12],
+			"translation": [0, 4.75, 0],
+			"scale": [1.4, 1.4, 0.96]
+		},
+		"head": {
+			"translation": [0, -4, 0]
+		},
+		"fixed": {
+			"rotation": [90, 0, 0],
+			"translation": [0, 0, -2]
+		}
+	}
 }

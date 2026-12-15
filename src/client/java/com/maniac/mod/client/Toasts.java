@@ -23,20 +23,52 @@ public final class Toasts {
         while (list.size() > 5) list.remove(list.size() - 1);
     }
 
+    record BannerBox(int x, int y, int w, List<net.minecraft.text.OrderedText> lines) {
+        int height() { return lines.size() * 10 + 10; }
+    }
+
+    /** The banner sits in the span between the left cards and their mirror image and never reaches the crosshair. */
+    static BannerBox bannerBox(DrawContext ctx, TextRenderer tr) {
+        int sw = ctx.getScaledWindowWidth(), sh = ctx.getScaledWindowHeight();
+        int span = Math.max(80, sw - 2 * (HudState.leftRight + 6));
+        int w = Math.min(span, tr.getWidth(banner.text) + 40);
+        int top = HudState.bannerTop > 0 ? HudState.bannerTop : sh / 4;
+        int maxLines = Math.max(1, (sh / 2 - 12 - top - 10) / 10);
+        List<net.minecraft.text.OrderedText> lines = tr.wrapLines(net.minecraft.text.Text.literal(banner.text), w - 16);
+        if (lines.size() > maxLines) {
+            lines = maxLines == 1
+                    ? List.of(net.minecraft.text.Text.literal(UiKit.fit(tr, banner.text, w - 16)).asOrderedText())
+                    : lines.subList(0, maxLines);
+        }
+        return new BannerBox((sw - w) / 2, top, w, lines);
+    }
+
     public static void render(DrawContext ctx) {
         MinecraftClient mc = MinecraftClient.getInstance();
         TextRenderer tr = mc.textRenderer;
-        int sw = ctx.getScaledWindowWidth();
+        int sw = ctx.getScaledWindowWidth(), sh = ctx.getScaledWindowHeight();
         long now = System.currentTimeMillis();
         list.removeIf(t -> now - t.born > 4500);
-        int y = 8;
+        if (banner != null && now - banner.born > 3500) banner = null;
+
+        // toasts: below the coins/timer/banner, and above whatever sits in the same screen columns lower down
+        int y = HudState.toastTop;
+        BannerBox box = banner == null ? null : bannerBox(ctx, tr);
+        if (box != null) y = Math.max(y, box.y() + box.height() + 6);
+        int toastW = 200;
+        int left = sw - 8 - toastW;
+        int limit = left < sw / 2 + 84 ? sh / 2 - 12 : left < sw / 2 + 104 ? sh - 62 : sh - 8;
+        boolean compact = limit - y < 70;
         for (T t : list) {
             float age = (now - t.born) / 1000f;
             float in = MathHelper.clamp(age / 0.25f, 0, 1), out = MathHelper.clamp((4.5f - age) / 0.4f, 0, 1);
             float a = Math.min(in, out);
-            int w = Math.min(220, tr.getWidth(t.text) + 18);
-            List<net.minecraft.text.OrderedText> lines = tr.wrapLines(net.minecraft.text.Text.literal(t.text), w - 14);
+            int w = Math.min(toastW, tr.getWidth(t.text) + 18);
+            List<net.minecraft.text.OrderedText> lines = compact
+                    ? List.of(net.minecraft.text.Text.literal(UiKit.fit(tr, t.text, w - 14)).asOrderedText())
+                    : tr.wrapLines(net.minecraft.text.Text.literal(t.text), w - 14);
             int h = lines.size() * 10 + 8;
+            if (y + h > limit) break;
             int x = sw - 8 - (int) (w * (0.3f + 0.7f * ease(in)));
             int alpha = (int) (a * 255);
             ctx.fill(x, y, x + w, y + h, (int) (a * 0xD0) << 24 | 0x0E1015);
@@ -45,16 +77,20 @@ public final class Toasts {
             for (var l : lines) { ctx.drawText(tr, l, x + 9, ly, (Math.max(alpha, 8) << 24) | 0xECEEF2, false); ly += 10; }
             y += (int) ((h + 4) * a);
         }
-        if (banner != null) {
+
+        if (box != null) {
             float age = (now - banner.born) / 1000f;
-            if (age > 3.5f) { banner = null; return; }
             float a = Math.min(MathHelper.clamp(age / 0.3f, 0, 1), MathHelper.clamp((3.5f - age) / 0.5f, 0, 1));
             int alpha = Math.max(8, (int) (a * 255));
-            int w = tr.getWidth(banner.text) + 40, x = (sw - w) / 2, by = ctx.getScaledWindowHeight() / 4;
-            ctx.fill(x, by, x + w, by + 20, (int) (a * 0xC0) << 24);
-            ctx.fill(x, by, x + w, by + 1, (alpha << 24) | 0xC8323C);
-            ctx.fill(x, by + 19, x + w, by + 20, (alpha << 24) | 0xC8323C);
-            ctx.drawCenteredTextWithShadow(tr, banner.text, sw / 2, by + 6, (alpha << 24) | 0xFFFFFF);
+            int bh = box.height();
+            ctx.fill(box.x(), box.y(), box.x() + box.w(), box.y() + bh, (int) (a * 0xC0) << 24);
+            ctx.fill(box.x(), box.y(), box.x() + box.w(), box.y() + 1, (alpha << 24) | 0xC8323C);
+            ctx.fill(box.x(), box.y() + bh - 1, box.x() + box.w(), box.y() + bh, (alpha << 24) | 0xC8323C);
+            int ly = box.y() + 5;
+            for (var l : box.lines()) {
+                ctx.drawCenteredTextWithShadow(tr, l, sw / 2, ly, (alpha << 24) | 0xFFFFFF);
+                ly += 10;
+            }
         }
     }
 

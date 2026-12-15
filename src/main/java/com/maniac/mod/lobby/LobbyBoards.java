@@ -12,6 +12,7 @@ import net.minecraft.util.ActionResult;
 import net.minecraft.util.Formatting;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -25,6 +26,8 @@ public final class LobbyBoards {
     static final Map<String, IntSetting> INTS = new HashMap<>();
     static final Map<String, String> BOOLS = new HashMap<>();
     static final Map<String, String> PRESETS = Map.of("easy_int", "easy", "normal_int", "normal", "hard_int", "hard", "extrime_int", "extreme");
+    static final List<String> LOCATION = List.of("camp","christmas_factory");
+    static final Map<String, String> LOCATION_NAMES = Map.of("camp", "Лагерь", "christmas_factory","Рождественская\nФабрика");
     static final Map<String, String> SOCIAL = Map.of("discord_button", "discord", "boosty_button", "boosty", "tg_button", "tg",
             "yt_button", "youtube", "mcinside_button", "mc_inside");
     static final Map<String, String> EXPLAIN = new HashMap<>();
@@ -123,10 +126,6 @@ public final class LobbyBoards {
             pickManiac(p, t.charAt(6) - '1');
             return true;
         }
-        if (t.equals("location_more_int") || t.equals("location_less_int")) {
-            bar(p, "Доступна одна локация: Лагерь", Formatting.GRAY);
-            return true;
-        }
         String preset = PRESETS.get(t);
         if (preset != null) {
             if (!admin(p)) return true;
@@ -135,6 +134,27 @@ public final class LobbyBoards {
             changed(e);
             return true;
         }
+        boolean more_l = t.equals("location_more_int");
+        String newLocation = g.cfg.location;
+        int max_loc = LOCATION.size();
+        if (more_l || t.equals("location_less_int")) {
+            if (!admin(p)) return true;
+            int loc = LOCATION.indexOf(g.cfg.location);
+            if (loc<0) return true;
+            if (more_l == false){
+                loc--;
+                if (loc < 0) return true;
+            } else if (more_l == true) {
+                loc++;
+                if (loc >= max_loc) return true;
+            }
+            newLocation = LOCATION.get(loc);
+            g.cfg.location = newLocation;
+            g.cfg.save();
+            changed(e);
+            return true;
+        }
+
         String field = BOOLS.get(t);
         if (field != null) {
             if (!admin(p)) return true;
@@ -213,8 +233,17 @@ public final class LobbyBoards {
             int slot = t.charAt(6) - '1';
             return Text.literal(slot < g.cfg.maniacCount ? g.lobby.maniacs[slot] : "");
         }
-        if (t.equals("location_display")) return Text.literal("Лагерь");
-        if (t.equals("location_less") || t.equals("location_more")) return Text.literal("");
+        if (t.equals("location_display")) return Text.literal(LOCATION_NAMES.get(g.cfg.location));
+        if (t.equals("location_less") || t.equals("location_more")){
+            int loc = LOCATION.indexOf(g.cfg.location);
+            if ((loc != 0) && (t.equals("location_less"))){
+                return Text.literal(" < ");
+            }
+            else if ((loc != LOCATION.size()-1) && (t.equals("location_more"))){
+                return Text.literal(" > ");
+            }
+            else return Text.literal(" ");
+        }
         if (t.endsWith("_display")) {
             String base = t.substring(0, t.length() - 8);
             IntSetting d = INTS.get(base);

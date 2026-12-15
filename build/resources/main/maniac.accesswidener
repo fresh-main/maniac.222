@@ -13,3 +13,4 @@ accessible method net/minecraft/entity/decoration/InteractionEntity setInteracti
 accessible method net/minecraft/entity/decoration/InteractionEntity setInteractionHeight (F)V
 accessible method net/minecraft/entity/decoration/InteractionEntity setResponse (Z)V
 accessible method net/minecraft/entity/decoration/DisplayEntity$TextDisplayEntity setText (Lnet/minecraft/text/Text;)V
+accessible method net/minecraft/entity/decoration/DisplayEntity$TextDisplayEntity setBackground (I)V

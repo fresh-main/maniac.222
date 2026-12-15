@@ -1,5 +1,7 @@
 package com.maniac.mod.game;
 
+import com.maniac.mod.lobby.LobbyBoards;
+import com.maniac.mod.location.christmas_factory.ChristmasFactoryLocation;
 import org.joml.Quaternionf;
 import net.minecraft.item.ModelTransformationMode;
 import net.minecraft.block.BlockState;
@@ -83,7 +85,7 @@ public final class Game {
     public final Map<UUID, Obj> objs = new HashMap<>();
     final List<Trap> traps = new ArrayList<>();
     public final Random rnd = new Random();
-    final Location location = new CampLocation(this);
+    Location location = Location_reload();
     public final Lobby lobby = new Lobby(this);
     public final Shop shop = new Shop(this);
     final List<Grenade> grenades = new ArrayList<>();
@@ -121,6 +123,11 @@ public final class Game {
 
     static final class Grenade {
         UUID entity, owner; Vec3d last; int fuse = 50;
+    }
+    public Location Location_reload() {
+        if (cfg.location.equals("camp")) return new CampLocation(this);
+        if (cfg.location.equals("christmas_factory")) return new ChristmasFactoryLocation(this);
+        return new CampLocation(this);
     }
 
     public record Obj(String kind, ItemStack stack, UUID display, Object extra) {}
@@ -190,6 +197,7 @@ public final class Game {
         if (err != null) return err;
         int cap = Lobby.capacity(maniacs);
         if (pool.size() > cap) pool = new ArrayList<>(pool.subList(0, cap));
+        location = Location_reload();
         ServerWorld w = world();
         resetWorldState(w);
         setupTeams();
@@ -714,7 +722,7 @@ public final class Game {
         PState s = st(p);
         if (!isActive(p)) return;
         ServerWorld w = world();
-        vents.evict(p.getUuid());
+        vents.evict(p);
         Crawl.drop(server, p.getUuid());
         if (s.inCam) endCamera(p, s, false);
         p.setHealth(p.getMaxHealth());
@@ -1268,9 +1276,14 @@ public final class Game {
         return s.role == Role.MANIAC ? cfg.maniacStaminaMax : cfg.survivorStamina * (100 + s.staminaBonusPct) / 100;
     }
 
-    void tickCarry(ServerPlayerEntity p, PState s) {
+    int carriedWeight(ServerPlayerEntity p) {
         int weight = 0;
         for (int i = 0; i < p.getInventory().size(); i++) weight += Items.weight(p.getInventory().getStack(i));
+        return weight;
+    }
+
+    void tickCarry(ServerPlayerEntity p, PState s) {
+        int weight = carriedWeight(p);
         boolean over = weight > cfg.capacity;
         if (over) effect(p, StatusEffects.SLOWNESS, 60, 0);
         if (over && !s.overweight) notice(p, "Перегруз: " + weight + "/" + cfg.capacity + " — вы замедлены", 3);
@@ -1455,16 +1468,14 @@ public final class Game {
     void sendHud(ServerPlayerEntity p, PState s, boolean clear) {
         if (!ServerPlayNetworking.canSend(p, Net.Hud.ID)) return;
         if (clear) {
-            ServerPlayNetworking.send(p, new Net.Hud((byte) 0, (byte) 0, 0, 0, 0, 0, 0, 0, 0, "", 0, "", (byte) 0, 0, 0, 0, (byte) 0));
+            ServerPlayNetworking.send(p, Net.Hud.empty());
             return;
         }
         byte ph = (byte) phase.ordinal();
         int left = phase == Phase.HUNT ? huntLeft : phase == Phase.POLICE ? policeLeft : cfg.gameTimer ? timeLeft : -1;
-        int alive = withRole(Role.PEACEFUL).size();
-        String obj = s.role == Role.MANIAC ? maniacObjectives() : "";
         int hold = s.holdKey != null && s.holdNeed > 0 ? Math.min(100, s.holdTicks * 100 / s.holdNeed) : 0;
-        int ability = s.role == Role.MANIAC ? (blackout ? 0 : blackoutCd) : s.glowCd;
-        byte flags = 0;
+        boolean survivor = s.role == Role.PEACEFUL || s.role == Role.POLICE;
+        int flags = 0;
         if (s.exhausted) flags |= 1;
         if (blackout) flags |= 2;
         if (s.inCam) {
@@ -1474,15 +1485,42 @@ public final class Game {
         }
         if (s.stun > 0) flags |= 16;
         if (s.down > 0 || s.shock > 0) flags |= 32;
+        if (s.role == Role.MANIAC ? cfg.maniacStamina : survivor && cfg.stamina) flags |= 64;
+        if (vents.isPlayerInVent(p.getUuid())) flags |= 128;
         ServerPlayNetworking.send(p, new Net.Hud(ph, (byte) s.role.ordinal(), p.getHealth(), p.getMaxHealth(), s.stamina, staminaMax(s),
-                left, phase == Phase.HUNT ? cfg.huntSeconds * 20 : 0, alive, obj, hold, s.holdKey == null ? "" : s.holdLabel,
-                (byte) s.hbTier, ability, s.camIdx, s.camTime, flags));
+                left, phase == Phase.HUNT ? cfg.huntSeconds * 20 : 0,
+                withRole(Role.PEACEFUL).size(), withRole(Role.ESCAPED).size(), withRole(Role.DEAD).size(), withRole(Role.POLICE).size(),
+                chips(s), hold, s.holdKey == null ? "" : s.holdLabel, (byte) s.hbTier,
+                s.camIdx, s.camTime, cameras.size(), survivor ? carriedWeight(p) : 0, cfg.capacity, flags));
     }
 
-    String maniacObjectives() {
+    /** Abilities shown on the HUD, one per line: "label|key|state|ticks" (0 ready, 1 cooldown, 2 active). */
+    String chips(PState s) {
         StringBuilder b = new StringBuilder();
-        b.append("• Выжившие|").append(withRole(Role.PEACEFUL).size()).append(" в лагере\n");
-        return b.toString().trim();
+        if (s.role == Role.PEACEFUL) {
+            chip(b, "Подсветка", "F", s.glowCd > 0 ? 1 : 0, s.glowCd);
+        } else if (s.role == Role.MANIAC) {
+            if (cfg.blackout && rubilnikModel != null) chip(b, "Рубильник", "ПКМ", blackout ? 2 : blackoutCd > 0 ? 1 : 0, blackout ? 0 : blackoutCd);
+            leverChip(b, "Закрыть вентиляцию", LeverController.VENTS);
+            leverChip(b, "Заморозка", LeverController.COLD);
+            if (coalModel != null) {
+                int burn = 0;
+                for (int t : fires.values()) burn = Math.max(burn, t);
+                chip(b, "Костёр", "ПКМ", burn > 0 ? 2 : 0, burn);
+            }
+        }
+        return b.toString();
+    }
+
+    void leverChip(StringBuilder b, String label, String id) {
+        if (!levers.placed(id)) return;
+        int active = levers.activeLeft(id), cd = levers.cooldownLeft(id);
+        chip(b, label, "ПКМ", active > 0 ? 2 : cd > 0 ? 1 : 0, active > 0 ? active : cd);
+    }
+
+    static void chip(StringBuilder b, String label, String key, int state, int ticks) {
+        if (b.length() > 0) b.append('\n');
+        b.append(label).append('|').append(key).append('|').append(state).append('|').append(ticks);
     }
 
     public void onJoin(ServerPlayerEntity p) {
@@ -1500,7 +1538,7 @@ public final class Game {
 
     public void onLeave(ServerPlayerEntity p) {
         lobby.forget(p.getGameProfile().getName());
-        vents.evict(p.getUuid());
+        vents.evict(p);
         Crawl.drop(server, p.getUuid());
         PState s = players.get(p.getUuid());
         if (s == null) return;

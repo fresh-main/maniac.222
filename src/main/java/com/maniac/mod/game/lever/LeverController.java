@@ -20,6 +20,7 @@ import net.minecraft.util.math.Vec3d;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -40,12 +41,14 @@ public final class LeverController {
     static final float UP = -30f;
     static final float DOWN = 75f;
     static final float ROD = 0.6f;
+    static final float LABEL_HEIGHT = 1.5f;
 
     static final class Lever {
         final String id;
         final Vec3d pos;
         final float yaw;
         UUID handle;
+        final List<UUID> labels = new ArrayList<>();
         boolean down;
         int resetIn;
 
@@ -85,6 +88,20 @@ public final class LeverController {
         if (leverId.equals(VENTS)) g.vents.lockVents(true);
         else freeze.start(l.pos, player.getUuid());
         return true;
+    }
+
+    public boolean placed(String leverId) {
+        return levers.containsKey(leverId);
+    }
+
+    /** Ticks until the lever goes back up (0 when it is up). */
+    public int activeLeft(String leverId) {
+        Lever l = levers.get(leverId);
+        return l != null && l.down ? l.resetIn : 0;
+    }
+
+    public int cooldownLeft(String leverId) {
+        return cooldowns.remainingTicks(leverId, now());
     }
 
     // ------------------------------------------------------------------ interaction
@@ -159,12 +176,37 @@ public final class LeverController {
         if (handle != null) l.handle = handle.getUuid();
         InteractionEntity hitbox = Ents.interaction(w, pos, 0.7f, 0.9f);
         if (hitbox != null) hitboxes.put(hitbox.getUuid(), id);
+        label(w, l, pos.add(0, LABEL_HEIGHT, 0), id.equals(VENTS) ? "закрыть\nвентиляцию" : "заморозка");
         levers.put(id, l);
+    }
+
+    /** White text with a black outline, made of four black copies shifted by about one text pixel. */
+    void label(ServerWorld w, Lever l, Vec3d at, String text) {
+        float o = 0.013f;
+        float[][] shifts = {{o, o}, {-o, o}, {o, -o}, {-o, -o}};
+        for (float[] sh : shifts) textDisplay(w, l, at, Text.literal(text).formatted(Formatting.BLACK), new Vector3f(sh[0], sh[1], 0));
+        textDisplay(w, l, at, Text.literal(text).formatted(Formatting.WHITE), new Vector3f(0, 0, 0.003f));
+    }
+
+    void textDisplay(ServerWorld w, Lever l, Vec3d at, Text text, Vector3f offset) {
+        var e = EntityType.TEXT_DISPLAY.create(w, SpawnReason.COMMAND);
+        if (e == null) return;
+        e.refreshPositionAndAngles(at.x, at.y, at.z, 0, 0);
+        e.setText(text);
+        e.setBackground(0);
+        e.setBillboardMode(DisplayEntity.BillboardMode.CENTER);
+        e.setTransformation(new AffineTransformation(offset, new Quaternionf(), new Vector3f(0.6f, 0.6f, 0.6f), new Quaternionf()));
+        e.addCommandTag(Ents.TAG);
+        w.spawnEntity(e);
+        l.labels.add(e.getUuid());
     }
 
     void removeLever(ServerWorld w, String id) {
         Lever l = levers.remove(id);
-        if (l != null) Ents.kill(w, l.handle);
+        if (l != null) {
+            Ents.kill(w, l.handle);
+            for (UUID label : l.labels) Ents.kill(w, label);
+        }
         hitboxes.entrySet().removeIf(e -> {
             if (!e.getValue().equals(id)) return false;
             Ents.kill(w, e.getKey());
