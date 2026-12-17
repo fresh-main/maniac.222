@@ -8,7 +8,7 @@ import net.minecraft.util.math.MathHelper;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Slide-in notifications stacked at the top-right; style 4 is a centered banner. */
+/** Slide-in notifications on metal plates stacked at the top-right; style 4 is a centered banner. */
 public final class Toasts {
     static final int[] ACCENT = {0xFF9AA3B2, 0xFF4ADE80, 0xFFEF4444, 0xFFF5B83D, 0xFFE0E0E0};
     record T(String text, int style, long born) {}
@@ -57,24 +57,27 @@ public final class Toasts {
         if (box != null) y = Math.max(y, box.y() + box.height() + 6);
         int toastW = 200;
         int left = sw - 8 - toastW;
-        int limit = left < sw / 2 + 84 ? sh / 2 - 12 : left < sw / 2 + 104 ? sh - 62 : sh - 8;
+        int limit = left < sw / 2 + 84 ? sh / 2 - 12 : left < sw / 2 + HudRenderer.PANEL_W / 2 + 8 ? sh - 62 : sh - 8;
         boolean compact = limit - y < 70;
         for (T t : list) {
             float age = (now - t.born) / 1000f;
             float in = MathHelper.clamp(age / 0.25f, 0, 1), out = MathHelper.clamp((4.5f - age) / 0.4f, 0, 1);
             float a = Math.min(in, out);
-            int w = Math.min(toastW, tr.getWidth(t.text) + 18);
+            int w = Math.min(toastW, tr.getWidth(t.text) + 20);
             List<net.minecraft.text.OrderedText> lines = compact
-                    ? List.of(net.minecraft.text.Text.literal(UiKit.fit(tr, t.text, w - 14)).asOrderedText())
-                    : tr.wrapLines(net.minecraft.text.Text.literal(t.text), w - 14);
-            int h = lines.size() * 10 + 8;
+                    ? List.of(net.minecraft.text.Text.literal(UiKit.fit(tr, t.text, w - 16)).asOrderedText())
+                    : tr.wrapLines(net.minecraft.text.Text.literal(t.text), w - 16);
+            int h = lines.size() * 10 + 10;
             if (y + h > limit) break;
             int x = sw - 8 - (int) (w * (0.3f + 0.7f * ease(in)));
             int alpha = (int) (a * 255);
-            ctx.fill(x, y, x + w, y + h, (int) (a * 0xD0) << 24 | 0x0E1015);
-            ctx.fill(x, y, x + 2, y + h, (alpha << 24) | (ACCENT[t.style] & 0xFFFFFF));
-            int ly = y + 5;
-            for (var l : lines) { ctx.drawText(tr, l, x + 9, ly, (Math.max(alpha, 8) << 24) | 0xECEEF2, false); ly += 10; }
+            int accent = ACCENT[t.style];
+            UiKit.plate(ctx, x, y, w, h, a, false);
+            ctx.fill(x + 3, y + 3, x + 5, y + h - 3, UiKit.alpha(accent, a));
+            int ly = y + 4;
+            for (var l : lines) { ctx.drawText(tr, l, x + 10, ly, (Math.max(alpha, 8) << 24) | 0xECEEF2, false); ly += 10; }
+            ctx.fill(x + 10, y + h - 4, x + w - 4, y + h - 3, UiKit.alpha(UiKit.CELL, a));
+            ctx.fill(x + 10, y + h - 4, x + 10 + (int) ((w - 14) * MathHelper.clamp(1 - age / 4.5f, 0, 1)), y + h - 3, UiKit.alpha(accent, a));
             y += (int) ((h + 4) * a);
         }
 
@@ -83,9 +86,9 @@ public final class Toasts {
             float a = Math.min(MathHelper.clamp(age / 0.3f, 0, 1), MathHelper.clamp((3.5f - age) / 0.5f, 0, 1));
             int alpha = Math.max(8, (int) (a * 255));
             int bh = box.height();
-            ctx.fill(box.x(), box.y(), box.x() + box.w(), box.y() + bh, (int) (a * 0xC0) << 24);
-            ctx.fill(box.x(), box.y(), box.x() + box.w(), box.y() + 1, (alpha << 24) | 0xC8323C);
-            ctx.fill(box.x(), box.y() + bh - 1, box.x() + box.w(), box.y() + bh, (alpha << 24) | 0xC8323C);
+            UiKit.plate(ctx, box.x(), box.y(), box.w(), bh, a, false);
+            ctx.fill(box.x() + 2, box.y() + 2, box.x() + box.w() - 2, box.y() + 4, UiKit.alpha(UiKit.RUST, a));
+            ctx.fill(box.x() + 2, box.y() + bh - 4, box.x() + box.w() - 2, box.y() + bh - 2, UiKit.alpha(UiKit.RUST, a));
             int ly = box.y() + 5;
             for (var l : box.lines()) {
                 ctx.drawCenteredTextWithShadow(tr, l, sw / 2, ly, (alpha << 24) | 0xFFFFFF);

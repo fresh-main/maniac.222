@@ -4,7 +4,7 @@ import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.util.math.MathHelper;
 
-/** Small drawing helpers shared by the HUD, toasts and settings screen. Everything measures text before drawing. */
+/** Drawing helpers shared by the HUD, toasts and settings screen: metal plates, pixel icons, segmented bars. */
 final class UiKit {
     static final int BG = 0xB80E1015;
     static final int EDGE = 0x22FFFFFF;
@@ -16,6 +16,14 @@ final class UiKit {
     static final int BLUE = 0xFF60A5FA;
     static final int AMBER = 0xFFF5B83D;
     static final int TEAL = 0xFF2DD4BF;
+
+    static final int PLATE = 0xE6232327;
+    static final int EDGE_OUT = 0xFF0A0A0C;
+    static final int EDGE_IN = 0xFF4E4C50;
+    static final int STRIPE = 0x08FFFFFF;
+    static final int RUST = 0xFFB02C2C;
+    static final int INSET = 0x66000000;
+    static final int CELL = 0xFF18181C;
 
     record Rect(int x, int y, int w, int h) {
         int right() { return x + w; }
@@ -35,15 +43,165 @@ final class UiKit {
         return s.substring(0, n).stripTrailing() + "…";
     }
 
+    static int mul(int c, float f) {
+        int r = Math.min(255, (int) (((c >> 16) & 0xFF) * f));
+        int g = Math.min(255, (int) (((c >> 8) & 0xFF) * f));
+        int b = Math.min(255, (int) ((c & 0xFF) * f));
+        return 0xFF000000 | (r << 16) | (g << 8) | b;
+    }
+
+    static int mix(int a, int b, float t) {
+        int r = (int) (((a >> 16) & 0xFF) * (1 - t) + ((b >> 16) & 0xFF) * t);
+        int g = (int) (((a >> 8) & 0xFF) * (1 - t) + ((b >> 8) & 0xFF) * t);
+        int bl = (int) ((a & 0xFF) * (1 - t) + (b & 0xFF) * t);
+        return 0xFF000000 | (r << 16) | (g << 8) | bl;
+    }
+
+    static int alpha(int c, float a) {
+        int al = (int) (((c >>> 24) & 0xFF) * MathHelper.clamp(a, 0, 1));
+        return (al << 24) | (c & 0xFFFFFF);
+    }
+
+    static int onColor(int c) {
+        double lum = 0.299 * ((c >> 16) & 0xFF) + 0.587 * ((c >> 8) & 0xFF) + 0.114 * (c & 0xFF);
+        return lum > 150 ? 0xFF0B140E : 0xFFFFFFFF;
+    }
+
     static void panel(DrawContext ctx, int x, int y, int w, int h) {
         ctx.fill(x, y, x + w, y + h, BG);
         ctx.fill(x, y, x + w, y + 1, EDGE);
+    }
+
+    static void frame(DrawContext ctx, int x, int y, int w, int h, int color) {
+        ctx.fill(x, y, x + w, y + 1, color);
+        ctx.fill(x, y + h - 1, x + w, y + h, color);
+        ctx.fill(x, y + 1, x + 1, y + h - 1, color);
+        ctx.fill(x + w - 1, y + 1, x + w, y + h - 1, color);
+    }
+
+    static void rivet(DrawContext ctx, int x, int y, float a) {
+        ctx.fill(x, y, x + 2, y + 2, alpha(0xFF111113, a));
+        ctx.fill(x, y, x + 1, y + 1, alpha(0xFF9A989C, a));
+    }
+
+    /** Dark metal plate with a faint brushed texture, a double edge and rivets in the corners. */
+    static void plate(DrawContext ctx, int x, int y, int w, int h, float a, boolean rivets) {
+        ctx.fill(x, y, x + w, y + h, alpha(PLATE, a));
+        int stripe = alpha(STRIPE, a);
+        for (int yy = y + 3; yy < y + h - 2; yy += 3) ctx.fill(x + 2, yy, x + w - 2, yy + 1, stripe);
+        frame(ctx, x, y, w, h, alpha(EDGE_OUT, a));
+        frame(ctx, x + 1, y + 1, w - 2, h - 2, alpha(EDGE_IN, a));
+        if (rivets && w >= 20 && h >= 16) {
+            rivet(ctx, x + 3, y + 3, a);
+            rivet(ctx, x + w - 5, y + 3, a);
+            rivet(ctx, x + 3, y + h - 5, a);
+            rivet(ctx, x + w - 5, y + h - 5, a);
+        }
+    }
+
+    /** Plate with a coloured title strip; the content starts 13 pixels below the top edge. */
+    static void framed(DrawContext ctx, TextRenderer tr, int x, int y, int w, int h, String title, int color) {
+        plate(ctx, x, y, w, h, 1f, true);
+        ctx.fill(x + 2, y + 2, x + w - 2, y + 11, color);
+        ctx.fill(x + 2, y + 2, x + w - 2, y + 3, 0x30FFFFFF);
+        for (int k = x + 2; k < x + w - 2; k += 8) ctx.fill(k, y + 10, Math.min(k + 4, x + w - 2), y + 11, 0x40000000);
+        ctx.drawText(tr, fit(tr, title, w - 12), x + 6, y + 3, onColor(color), false);
+    }
+
+    static void inset(DrawContext ctx, int x, int y, int w, int h) {
+        ctx.fill(x, y, x + w, y + h, INSET);
+        ctx.fill(x, y + h - 1, x + w, y + h, 0x22FFFFFF);
     }
 
     static void bar(DrawContext ctx, int x, int y, int w, int h, float f, int color) {
         ctx.fill(x, y, x + w, y + h, TRACK);
         int fw = (int) (w * MathHelper.clamp(f, 0, 1));
         if (fw > 0) ctx.fill(x, y, x + fw, y + h, color);
+    }
+
+    /** Segments 3 pixels wide with a 1 pixel gap, centred in the given width. */
+    static void segBar(DrawContext ctx, int x, int y, int w, int h, float f, int color) {
+        int n = Math.max(1, (w + 1) / 4);
+        float cf = MathHelper.clamp(f, 0, 1);
+        int lit = cf <= 0 ? 0 : Math.max(1, Math.round(cf * n));
+        int x0 = x + (w - (n * 4 - 1)) / 2;
+        for (int i = 0; i < n; i++) {
+            int sx = x0 + i * 4;
+            boolean on = i < lit;
+            ctx.fill(sx, y, sx + 3, y + h, on ? color : CELL);
+            if (on) ctx.fill(sx, y, sx + 3, y + 1, 0x50FFFFFF);
+        }
+    }
+
+    static int pc(char ch, int[] p) {
+        return switch (ch) {
+            case 'o' -> p[0];
+            case 'x' -> p[1];
+            case 'h' -> p[2];
+            case 's' -> p[3];
+            case 'w' -> p[4];
+            case 'k' -> p[5];
+            default -> 0;
+        };
+    }
+
+    /** Draws a pixel icon shaded from one base colour, merging equal neighbours into single fills. */
+    static void icon(DrawContext ctx, String[] bm, int x, int y, int base) {
+        int b = base | 0xFF000000;
+        int[] p = {mul(b, 0.28f), b, mix(b, 0xFFFFFFFF, 0.55f), mul(b, 0.62f), 0xFFFFFFFF, 0xFF0B0B0E};
+        for (int r = 0; r < bm.length; r++) {
+            String row = bm[r];
+            int c = 0;
+            while (c < row.length()) {
+                int col = pc(row.charAt(c), p);
+                if (col == 0) { c++; continue; }
+                int e = c + 1;
+                while (e < row.length() && pc(row.charAt(e), p) == col) e++;
+                ctx.fill(x + c, y + r, x + e, y + r + 1, col);
+                c = e;
+            }
+        }
+    }
+
+    /** One heart: filled up to {@code fill} from the left, a pale ghost up to {@code ghost} (recently lost health). */
+    static void heart(DrawContext ctx, int x, int y, float fill, float ghost, int color) {
+        String[] bm = Icons.HEART;
+        int w = bm[0].length();
+        int fc = (int) Math.ceil(w * MathHelper.clamp(fill, 0, 1));
+        int gc = (int) Math.ceil(w * MathHelper.clamp(ghost, 0, 1));
+        int b = color | 0xFF000000;
+        int[] on = {mul(b, 0.28f), b, mix(b, 0xFFFFFFFF, 0.55f), mul(b, 0.62f)};
+        int[] gh = {0xFFF0F0F0, 0x99FFD0D0, 0xB0FFFFFF, 0x80F0B0B0};
+        int[] off = {0xFF6E464A, 0xFF1C1719, 0xFF1C1719, 0xFF150F11};
+        int[] line = new int[w];
+        for (int r = 0; r < bm.length; r++) {
+            String row = bm[r];
+            for (int c = 0; c < w; c++) {
+                int idx = switch (row.charAt(c)) {
+                    case 'o' -> 0;
+                    case 'x' -> 1;
+                    case 'h' -> 2;
+                    case 's' -> 3;
+                    default -> -1;
+                };
+                line[c] = idx < 0 ? 0 : (c < fc ? on : c < gc ? gh : off)[idx];
+            }
+            int c = 0;
+            while (c < w) {
+                if (line[c] == 0) { c++; continue; }
+                int e = c + 1;
+                while (e < w && line[e] == line[c]) e++;
+                ctx.fill(x + c, y + r, x + e, y + r + 1, line[c]);
+                c = e;
+            }
+        }
+        if (gc == 0) {
+            int crack = 0xFF0A0809;
+            ctx.fill(x + 5, y + 2, x + 6, y + 3, crack);
+            ctx.fill(x + 6, y + 3, x + 7, y + 4, crack);
+            ctx.fill(x + 5, y + 4, x + 6, y + 5, crack);
+            ctx.fill(x + 6, y + 5, x + 7, y + 6, crack);
+        }
     }
 
     static void text(DrawContext ctx, TextRenderer tr, String s, int x, int y, int color) {
