@@ -35,6 +35,11 @@ public class ManiacClient implements ClientModInitializer {
             if (p.delta() != 0) { HudState.coinDelta = p.delta(); HudState.coinDeltaAt = System.currentTimeMillis(); }
         });
         ClientPlayNetworking.registerGlobalReceiver(Net.ConfigSync.ID, (p, ctx) -> ConfigScreen.receive(p.data(), p.canEdit()));
+        ClientPlayNetworking.registerGlobalReceiver(Net.FactoryTerminal.ID, (p, ctx) -> {
+            var mc = net.minecraft.client.MinecraftClient.getInstance();
+            mc.execute(() -> { if (p.open()) mc.setScreen(new FactoryTerminalScreen()); });
+        });
+        ClientPlayNetworking.registerGlobalReceiver(Net.Stats.ID,(p,ctx)->net.minecraft.client.MinecraftClient.getInstance().execute(()->net.minecraft.client.MinecraftClient.getInstance().setScreen(new StatsScreen(p))));
 
         // CrawlSync — из HEAD
         ClientPlayNetworking.registerGlobalReceiver(Net.CrawlSync.ID, (p, ctx) -> {
@@ -56,6 +61,8 @@ public class ManiacClient implements ClientModInitializer {
                 w.isClient && HudState.inMatch() && w.getBlockState(hit.getBlockPos()).getBlock() instanceof DoorBlock ? ActionResult.SUCCESS : ActionResult.PASS);
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             if (mc.player == null) return;
+            if(mc.currentScreen instanceof StatsScreen stats&&stats.shouldCloseForNextRound())mc.setScreen(null);
+            if (mc.currentScreen instanceof FactoryTerminalScreen && !HudState.inMatch()) mc.setScreen(null);
             boolean wantCrawl = mc.currentScreen == null && crawl.isPressed();
             if (wantCrawl != crawling) {
                 crawling = wantCrawl;

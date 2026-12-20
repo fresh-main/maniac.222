@@ -63,13 +63,19 @@ public class ChristmasFactoryLocation implements Location {
     }
 
     public ActionResult onUseBlock(ServerPlayerEntity p, BlockPos pos, Game.PState s){
-        ActionResult r = elevator.onUseBlock(p, pos, s);
+        ActionResult r = escapes.onUseBlock(p, pos, s);
+        if (r != null) return r;
+        r = elevator.onUseBlock(p, pos, s);
         if (r != null) return r;
         return null;
     }
 
-    public void onHoldComplete(ServerPlayerEntity p, String key) {
+    public void submitCode(ServerPlayerEntity p, String code) {
+        escapes.submitCode(p, code);
+    }
 
+    public void onHoldComplete(ServerPlayerEntity p, String key) {
+        escapes.onHoldComplete(p, key);
     }
 
     public void tick(ServerWorld w) {

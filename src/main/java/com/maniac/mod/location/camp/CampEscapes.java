@@ -203,6 +203,7 @@ public final class CampEscapes {
             case "panel" -> {
                 if (!Items.mid(g.held(p)).equals("screwdriver")) return;
                 g.consumeHeld(p); panelFixed = true;
+                g.shop.reward(p,g.repairReward,"Починка");
                 Ents.playAt(w, Camp.PANEL, "custom.sounds.power_up", 1, 1);
                 g.notice(p, "Электрощит починен", 1);
                 checkKpp();

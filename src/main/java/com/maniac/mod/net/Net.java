@@ -67,6 +67,13 @@ public final class Net {
         @Override public Id<? extends CustomPayload> getId() { return ID; }
     }
 
+    public record StatsLine(String label,int count,int coins) {}
+    public record Stats(String role,String outcome,int durationSec,java.util.List<StatsLine> lines,java.util.List<String> modifiers,int total,int balance) implements CustomPayload {
+        public static final Id<Stats> ID=new Id<>(Identifier.of("maniac","stats"));
+        public static final PacketCodec<RegistryByteBuf,Stats> CODEC=PacketCodec.of((p,b)->{b.writeString(p.role);b.writeString(p.outcome);b.writeVarInt(p.durationSec);b.writeVarInt(p.lines.size());for(var l:p.lines){b.writeString(l.label);b.writeVarInt(l.count);b.writeVarInt(l.coins);}b.writeVarInt(p.modifiers.size());for(String m:p.modifiers)b.writeString(m);b.writeVarInt(p.total);b.writeVarInt(p.balance);},b->{String role=b.readString(),out=b.readString();int dur=b.readVarInt(),n=b.readVarInt();java.util.List<StatsLine> ls=new java.util.ArrayList<>();for(int i=0;i<n;i++)ls.add(new StatsLine(b.readString(),b.readVarInt(),b.readVarInt()));int m=b.readVarInt();java.util.List<String> mods=new java.util.ArrayList<>();for(int i=0;i<m;i++)mods.add(b.readString());return new Stats(role,out,dur,ls,mods,b.readVarInt(),b.readVarInt());});
+        @Override public Id<? extends CustomPayload> getId(){return ID;}
+    }
+
     /** Client → server action. */
     public record Action(String action, String arg) implements CustomPayload {
         public static final Id<Action> ID = new Id<>(Identifier.of("maniac", "action"));
@@ -85,6 +92,14 @@ public final class Net {
         @Override public Id<? extends CustomPayload> getId() { return ID; }
     }
 
+    /** Opens the factory authorization terminal for the receiving player. */
+    public record FactoryTerminal(boolean open) implements CustomPayload {
+        public static final Id<FactoryTerminal> ID = new Id<>(Identifier.of("maniac", "factory_terminal"));
+        public static final PacketCodec<RegistryByteBuf, FactoryTerminal> CODEC = PacketCodec.of(
+                (p, b) -> b.writeBoolean(p.open), b -> new FactoryTerminal(b.readBoolean()));
+        @Override public Id<? extends CustomPayload> getId() { return ID; }
+    }
+
     /** Server → clients: whether a player is crawling (key held or forced by a mechanic). */
     public record CrawlSync(java.util.UUID player, boolean crawling) implements CustomPayload {
         public static final Id<CrawlSync> ID = new Id<>(Identifier.of("maniac", "crawl_sync"));
@@ -95,9 +110,11 @@ public final class Net {
     }
 
     public static void register() {
+        PayloadTypeRegistry.playS2C().register(FactoryTerminal.ID, FactoryTerminal.CODEC);
         PayloadTypeRegistry.playS2C().register(Hud.ID, Hud.CODEC);
         PayloadTypeRegistry.playS2C().register(Notice.ID, Notice.CODEC);
         PayloadTypeRegistry.playS2C().register(Coins.ID, Coins.CODEC);
+        PayloadTypeRegistry.playS2C().register(Stats.ID,Stats.CODEC);
         PayloadTypeRegistry.playS2C().register(ConfigSync.ID, ConfigSync.CODEC);
         PayloadTypeRegistry.playC2S().register(Action.ID, Action.CODEC);
         PayloadTypeRegistry.playC2S().register(CrawlKey.ID, CrawlKey.CODEC);

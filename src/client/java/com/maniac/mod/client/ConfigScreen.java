@@ -43,7 +43,7 @@ public class ConfigScreen extends Screen {
             {Row.num("maniacCount", "Маньяков", "Сколько игроков охотятся", Items.IRON_AXE, 1, 3, 1, ""),
                     Row.num("minPlayers", "Мин. игроков", "Минимум для старта матча", Items.PLAYER_HEAD, 2, 10, 1, ""),
                     Row.num("maxPolicemen", "Полицейских", "Максимум полиции в раунде", Items.SHIELD, 1, 3, 1, ""),
-                    Row.num("gameMinutes", "Длительность матча", "Время до победы выживших", Items.CLOCK, 5, 30, 1, "мин"),
+                    Row.num("gameMinutes", "Длительность матча", "Время до победы выживших", Items.CLOCK, 15, 30, 1, "мин"),
                     Row.on("gameTimer", "Таймер матча", "Таймер матча на экране", Items.REPEATER),
                     Row.num("huntSeconds", "Охота", "Длительность охоты маньяка", Items.SKELETON_SKULL, 10, 600, 10, "с"),
                     Row.num("policeHuntSeconds", "Охота полиции", "Длительность охоты полиции", Items.IRON_HELMET, 10, 600, 10, "с"),

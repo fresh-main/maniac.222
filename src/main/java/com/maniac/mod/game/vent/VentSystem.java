@@ -46,8 +46,7 @@ public final class VentSystem {
     static final double HOLD = 0.45;
     static final double EXIT_REACH = 2.2;
     static final float LOOK_LIMIT = 75f;
-    /** The model front (rivets side, +Z) must face the player; flip to 180 if the grate looks into the tunnel. */
-    static final float MODEL_YAW_OFFSET = 0f;
+    static final float MODEL_YAW_OFFSET = 180f;
 
     record Segment(VentBlock a, VentBlock b) {}
 
@@ -191,7 +190,7 @@ public final class VentSystem {
         e.addCommandTag(BLOCK_TAG);
         e.addCommandTag(ID_TAG + b.id);
         b.hitbox = e.getUuid();
-        Vec3d origin = b.center().subtract(b.direction().multiply(0.4)).add(0, 0.5, 0);
+        Vec3d origin = Vec3d.ofCenter(BlockPos.ofFloored(b.center()));
         var model = Ents.display(w, origin, g.model("vent"), ModelTransformationMode.FIXED, b.yaw + MODEL_YAW_OFFSET,
                 null, new Quaternionf(), new Vector3f(1, 1, 1));
         if (model != null) b.model = model.getUuid();

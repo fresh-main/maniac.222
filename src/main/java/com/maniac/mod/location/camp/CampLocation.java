@@ -88,9 +88,12 @@ public final class CampLocation implements Location {
             if (s.role != Role.MANIAC && Items.mid(h).equals("key") && d.getString("key").equals(lock.key())) {
                 locks.remove(lock);
                 maniacDoors.keySet().removeIf(k -> lock.doors().contains(k) || lock.doors().contains(k.up()) || lock.doors().contains(k.down()));
-                int uses = d.getInt("uses") - 1;
-                if (uses <= 0) g.consumeHeld(p);
-                else { d.putInt("uses", uses); Items.setData(h, d); }
+                if (lock.key().equals("crowbar")) g.spendCrowbar(p, h, 2);
+                else {
+                    int uses = d.getInt("uses") - 1;
+                    if (uses <= 0) g.consumeHeld(p);
+                    else { d.putInt("uses", uses); Items.setData(h, d); }
+                }
                 w.playSound(null, pos, lock.key().equals("crowbar") ? net.minecraft.sound.SoundEvents.ENTITY_ZOMBIE_BREAK_WOODEN_DOOR
                         : net.minecraft.sound.SoundEvents.BLOCK_IRON_TRAPDOOR_OPEN, net.minecraft.sound.SoundCategory.BLOCKS, 0.8f, 1.3f);
                 g.notice(p, lock.key().equals("crowbar") ? "Дверь вскрыта" : "Дверь отперта", 1);

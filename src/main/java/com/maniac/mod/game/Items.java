@@ -114,10 +114,14 @@ public final class Items {
         ItemStack s = base(net.minecraft.item.Items.TRIPWIRE_HOOK, "key", "kluch_16", name("Монтировка", 0xFFAA00));
         NbtCompound n = data(s);
         n.putString("key", "crowbar");
-        n.putInt("uses", 2);
+        n.putInt("dur", 4);
         setData(s, n);
-        lore(s, "Вскрывает заколоченные двери", "Удар по маньяку — оглушение на 10 с");
+        crowbarLore(s, 4);
         return s;
+    }
+
+    public static void crowbarLore(ItemStack s, int dur) {
+        lore(s, "Прочность: " + dur + "/4", "Удар по маньяку — 1 (оглушение 3–5 с)", "Снять доски с двери — 2");
     }
 
     public static ItemStack fuel() {
@@ -128,7 +132,13 @@ public final class Items {
 
     public static ItemStack screwdriver() {
         ItemStack s = base(net.minecraft.item.Items.IRON_NUGGET, "screwdriver", "otvertka", name("Отвёртка", 0x5599FF));
-        lore(s, "Почините электрощит у КПП");
+        lore(s, "Нужна для ремонта электрощитка");
+        return s;
+    }
+
+    public static ItemStack factoryExitNote(String code) {
+        ItemStack s = base(net.minecraft.item.Items.PAPER, "factory_exit_note", null, name("Записка с кодом", 0xFFD98A));
+        lore(s, "Код разрешения: " + code, "Компьютер директора");
         return s;
     }
 
@@ -194,17 +204,17 @@ public final class Items {
     }
 
     public static ItemStack stunGrenade() {
-        ItemStack s = base(net.minecraft.item.Items.FIRE_CHARGE, "stun_grenade", null, name("Светошумовая граната", 0xFFDD55));
-        lore(s, "ПКМ — бросить", "Оглушает маньяков в радиусе 4 блоков");
+        ItemStack s = base(net.minecraft.item.Items.SNOWBALL, "stun_grenade", "granade", name("Светошумовая граната", 0xFFDD55));
+        lore(s, "ПКМ — бросить", "Оглушает маньяков в радиусе 5 блоков на 3 с");
         return s;
     }
 
     public static ItemStack shears() {
-        ItemStack s = base(net.minecraft.item.Items.SHEARS, "shears", null, name("Кусачки", 0xB0B4BC));
+        ItemStack s = base(net.minecraft.item.Items.SHEARS, "shears", "boltorez", name("Кусачки", 0xB0B4BC));
         NbtCompound n = data(s);
-        n.putInt("uses", 2);
+        n.putInt("uses", 1);
         setData(s, n);
-        lore(s, "ПКМ рядом с растяжкой — перерезать", "Использований: 2");
+        lore(s, "ПКМ рядом с растяжкой или капканом — перерезать", "Одно использование");
         return s;
     }
 

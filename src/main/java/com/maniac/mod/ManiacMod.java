@@ -2,6 +2,7 @@ package com.maniac.mod;
 
 import com.maniac.mod.game.Crawl;
 import com.maniac.mod.game.Game;
+import com.maniac.mod.game.CopperLights;
 import com.maniac.mod.net.Net;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import net.fabricmc.api.ModInitializer;
@@ -25,6 +26,7 @@ public class ManiacMod implements ModInitializer {
     @Override
     public void onInitialize() {
         Net.register();
+        CopperLights.register();
         Game g = Game.INSTANCE;
         ServerLifecycleEvents.SERVER_STARTED.register(g::init);
         ServerLifecycleEvents.SERVER_STARTED.register(s -> g.lobby.boards.refresh());
@@ -65,6 +67,7 @@ public class ManiacMod implements ModInitializer {
             switch (pl.action()) {
                 case "cam" -> g.switchCamera(p, pl.arg().equals("prev") ? -1 : 1);
                 case "config" -> g.lobby.syncConfig(p);
+                case "factory_code" -> g.submitFactoryCode(p, pl.arg());
                 default -> {
                     if (!p.hasPermissionLevel(2)) return;
                     switch (pl.action()) {
@@ -174,12 +177,17 @@ public class ManiacMod implements ModInitializer {
                             c.getSource().sendFeedback(() -> Text.literal("Выходы из вентиляции открыты"), false);
                             return 1;
                         })))
-                .then(CommandManager.literal("shop").executes(c -> {
+                .then(CommandManager.literal("shop").then(CommandManager.literal("items").executes(c -> {
                     ServerPlayerEntity p = c.getSource().getPlayerOrThrow();
-                    g.shop.place(p.getPos(), p.getYaw());
-                    c.getSource().sendFeedback(() -> Text.literal("Магазин поставлен перед вами"), false);
+                    g.shop.place(p.getPos(), p.getYaw(), "items");
+                    c.getSource().sendFeedback(() -> Text.literal("Доска предметов поставлена перед вами"), false);
                     return 1;
-                }))
+                })).then(CommandManager.literal("upgrades").executes(c -> {
+                    ServerPlayerEntity p = c.getSource().getPlayerOrThrow();
+                    g.shop.place(p.getPos(), p.getYaw(), "upgrades");
+                    c.getSource().sendFeedback(() -> Text.literal("Доска усилений поставлена перед вами"), false);
+                    return 1;
+                })))
                 .then(CommandManager.literal("coins").then(CommandManager.argument("player", net.minecraft.command.argument.EntityArgumentType.player())
                         .then(CommandManager.argument("amount", com.mojang.brigadier.arguments.IntegerArgumentType.integer()).executes(c -> {
                             ServerPlayerEntity t = net.minecraft.command.argument.EntityArgumentType.getPlayer(c, "player");

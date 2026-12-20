@@ -2,11 +2,24 @@ package com.maniac.mod.location.christmas_factory;
 
 import com.maniac.mod.location.camp.Camp;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
 
 import java.util.ArrayList;
 import java.util.List;
 
 public final class ChristmasFactory {
+
+    // Укажите координаты блоков карты. null означает, что точка ещё не настроена.
+    public static final BlockPos EXIT_COMPUTER = null; // компьютер в кабинете директора
+    public static final BlockPos EXIT_BUTTON = null;   // кнопка в комнате охраны
+    public static final BlockPos EXIT_DOOR = null;     // нижняя половина двери главного выхода
+    public static final Vec3d ELECTRICAL_PANEL = null; // нижний центр хитбокса щитка
+
+    // Возможные места бумажки на поверхности. За раунд выбирается одно.
+    public static final List<BlockPos> EXIT_NOTE_SPOTS = List.of();
+    // Все блоки, которые нужно убрать при открытии турникетов.
+    public static final List<BlockPos> EXIT_TURNSTILE_BLOCKS = List.of();
+    public static final List<BlockPos> SCREWDRIVER_SPOTS = List.of(); // места отвёртки, минимум одно
 
     public static final BlockPos GEN_A = new BlockPos(-142, 6, 30);
     public static final BlockPos GEN_B = new BlockPos(-132, 23, 25);

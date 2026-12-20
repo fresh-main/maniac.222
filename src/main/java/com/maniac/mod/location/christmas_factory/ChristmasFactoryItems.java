@@ -51,8 +51,7 @@ public class ChristmasFactoryItems {
         };
     }
     public void generate(ServerWorld w) {
-        int peaceful = g.withRole(Game.Role.PEACEFUL).size();
-
+        spread(w, ChristmasFactory.SCREWDRIVER_SPOTS.stream().map(List::of).toList(), Items.screwdriver());
     }
 }
 

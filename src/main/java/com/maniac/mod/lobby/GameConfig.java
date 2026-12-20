@@ -20,6 +20,7 @@ public class GameConfig {
     public int minPlayers = 2;
     public int gameMinutes = 15;
     public int huntSeconds = 120;
+    public int bearTrapCooldown = 45, wireTrapCooldown = 45;
     public int policeHuntSeconds = 120;
     public int stunSeconds = 3;
     public boolean stamina = true;
@@ -35,7 +36,8 @@ public class GameConfig {
     public boolean newYear = true;
     public String rubilnik = "";
     public String coalPile = "";
-    public String shop = "";
+    public String shopItems = "";
+    public String shopUpgrades = "";
     public String leverVents = "";
     public String leverCold = "";
     public String location = "camp";
@@ -53,7 +55,7 @@ public class GameConfig {
             java.util.Map.entry("playerMaxHp", new int[]{2, 12}), java.util.Map.entry("maniacCount", new int[]{1, 3}),
             java.util.Map.entry("medkitsPerPlayer", new int[]{0, 4}), java.util.Map.entry("huntSeconds", new int[]{10, 600}),
             java.util.Map.entry("policeHuntSeconds", new int[]{10, 600}), java.util.Map.entry("maxPolicemen", new int[]{1, 3}),
-            java.util.Map.entry("gameMinutes", new int[]{5, 30}), java.util.Map.entry("capacity", new int[]{1, 20}),
+            java.util.Map.entry("gameMinutes", new int[]{15, 30}), java.util.Map.entry("bearTrapCooldown", new int[]{30, 180}), java.util.Map.entry("wireTrapCooldown", new int[]{30, 180}), java.util.Map.entry("capacity", new int[]{1, 20}),
             java.util.Map.entry("survivorStamina", new int[]{100, 2000}), java.util.Map.entry("survivorStaminaJump", new int[]{0, 100}),
             java.util.Map.entry("survivorStaminaSprint", new int[]{0, 50}), java.util.Map.entry("maniacStaminaMax", new int[]{100, 2000}),
             java.util.Map.entry("maniacStaminaJump", new int[]{0, 100}), java.util.Map.entry("maniacStaminaSprint", new int[]{0, 50}));
@@ -63,7 +65,7 @@ public class GameConfig {
 
     public static GameConfig load() {
         try {
-            if (Files.exists(path())) return GSON.fromJson(Files.readString(path()), GameConfig.class);
+            if (Files.exists(path())) { GameConfig c=GSON.fromJson(Files.readString(path()), GameConfig.class); if(c==null)c=new GameConfig(); c.gameMinutes=Math.max(15,Math.min(30,c.gameMinutes)); return c; }
         } catch (Exception ignored) {}
         GameConfig c = new GameConfig();
         c.save();

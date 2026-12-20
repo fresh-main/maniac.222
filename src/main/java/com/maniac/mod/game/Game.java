@@ -2,6 +2,7 @@ package com.maniac.mod.game;
 
 import com.maniac.mod.lobby.LobbyBoards;
 import com.maniac.mod.location.christmas_factory.ChristmasFactoryLocation;
+import net.minecraft.nbt.NbtCompound;
 import org.joml.Quaternionf;
 import net.minecraft.item.ModelTransformationMode;
 import net.minecraft.block.BlockState;
@@ -80,7 +81,7 @@ public final class Game {
     MinecraftServer server;
     Phase phase = Phase.LOBBY;
     long tick;
-    int timeLeft, huntLeft, policeLeft, endTimer, elapsed;
+    int timeLeft, huntLeft, policeLeft, endTimer, elapsed; public double maniacRewardK=1; public int repairReward=3; int initialSurvivors=1,initialManiacs=1;
     public final Map<UUID, PState> players = new HashMap<>();
     public final Map<UUID, Obj> objs = new HashMap<>();
     final List<Trap> traps = new ArrayList<>();
@@ -103,6 +104,8 @@ public final class Game {
     static final Identifier STAMINA_SLOW = Identifier.of("maniac", "stamina_slow");
     static final Identifier STAMINA_JUMP = Identifier.of("maniac", "stamina_jump");
     static final Identifier STUN_SLOW = Identifier.of("maniac", "stun");
+    static final Identifier SHOP_SPRINT = Identifier.of("maniac", "shop_sprint");
+    static final Identifier SHOP_ADRENALINE = Identifier.of("maniac", "shop_adrenaline");
 
     public static final class PState {
         public Role role = Role.NONE;
@@ -113,17 +116,19 @@ public final class Game {
         // camera
         public boolean inCam; int camIdx, camTime, camCd; Vec3d camOrigin; float camYaw, camPitch; UUID doll, dollModel;
         // traps
-        public int[] bearCd = new int[2], wireCd = new int[2]; Vec3d wireA; UUID wirePost; int wirePending;
+        public int[] bearCd = new int[2], wireCd = new int[2]; Vec3d wireA; int wirePending;
         public int shock, down; public boolean overweight;
         public int hbTier, hbT;
         public String name = "";
         // shop upgrades (copied at round start)
-        public int bonusHp, staminaBonusPct, dodgePct; public boolean survivorSide;
+        public int staminaRegenPct, instinctPct, tenacityLvl, trapmasterLvl; public double sprintAttr, adrenalinePct; double regenCarry; public boolean survivorSide;
+        public final LinkedHashMap<String,int[]> ledger=new LinkedHashMap<>(); public long deathTick=-1,lastActivityTick,lastManiacHit=-10000; public UUID lastManiacAttacker; public int paidStuns,paidRescues,roundEarned,passivePaid; double passiveCarry;
     }
 
     static final class Grenade {
         UUID entity, owner; Vec3d last; int fuse = 50;
     }
+
     public Location Location_reload() {
         if (cfg.location.equals("camp")) return new CampLocation(this);
         if (cfg.location.equals("christmas_factory")) return new ChristmasFactoryLocation(this);
@@ -138,7 +143,18 @@ public final class Game {
 
     // ============================================================ helpers
     public ServerWorld world() { return server.getOverworld(); }
+    public long currentTick() { return tick; }
+    boolean wasRecentlyHitByManiac(UUID maniac) {
+        // A recent hit still counts if the other player died from it; this is a rescue
+        // reward for interrupting an active attack, not only one against a living target.
+        for(PState state:players.values())if(state.role!=Role.MANIAC&&state.role!=Role.NONE&&maniac.equals(state.lastManiacAttacker)){long since=tick-state.lastManiacHit;if(since>=0&&since<=100)return true;}
+        return false;
+    }
     public boolean running() { return phase != Phase.LOBBY; }
+    public void submitFactoryCode(ServerPlayerEntity p, String code) {
+        if (running() && location instanceof ChristmasFactoryLocation factory) factory.submitCode(p, code);
+    }
+    public boolean isBlackout() { return blackout; }
     public PState st(PlayerEntity p) { return players.computeIfAbsent(p.getUuid(), k -> new PState()); }
     public Role role(PlayerEntity p) { PState s = players.get(p.getUuid()); return s == null ? Role.NONE : s.role; }
     boolean isActive(PlayerEntity p) { Role r = role(p); return r == Role.PEACEFUL || r == Role.MANIAC || r == Role.POLICE; }
@@ -185,6 +201,23 @@ public final class Game {
 
     public void consumeHeld(PlayerEntity p) { held(p).decrement(1); }
 
+    public boolean spendCrowbar(ServerPlayerEntity p, ItemStack stack, int cost) {
+        NbtCompound n = Items.data(stack);
+        int dur = n.contains("dur") ? n.getInt("dur") : 4;
+        dur -= cost;
+        if (dur <= 0) {
+            stack.decrement(1);
+            Ents.play(p, "minecraft:entity.item.break", 1, 1);
+            notice(p, "Монтировка сломалась", 2);
+            return true;
+        }
+        n.putInt("dur", dur);
+        Items.setData(stack, n);
+        Items.crowbarLore(stack, dur);
+        if (dur == 1) notice(p, "Осталась 1 прочность! Может, снять доски с двери, пока монтировка не сломалась?", 3);
+        return false;
+    }
+
     // ============================================================ lifecycle
     public void init(MinecraftServer server) { this.server = server; }
 
@@ -218,6 +251,7 @@ public final class Game {
         Collections.shuffle(sSpawns, rnd);
         Collections.shuffle(mSpawns, rnd);
         int si = 0, mi = 0;
+        initialManiacs=maniacs; initialSurvivors=Math.max(1,pool.size()-maniacs); maniacRewardK=Math.max(1,Math.min(2.5,7.0/(initialSurvivors/(double)initialManiacs))); repairReward=Math.max(3,Math.min(21,initialSurvivors));
         for (int i = 0; i < pool.size(); i++) {
             ServerPlayerEntity p = pool.get(i);
             PState s = st(p);
@@ -227,7 +261,7 @@ public final class Game {
             shop.applyUpgrades(p, s);
             double[] sp = s.role == Role.MANIAC ? mSpawns.get(mi++ % mSpawns.size()) : sSpawns.get(si++ % sSpawns.size());
             prepare(p, s.role);
-            if (s.role == Role.PEACEFUL) shop.giveItems(p);
+            shop.giveItems(p);
             p.teleport(w, sp[0] + 0.5, sp[1], sp[2] + 0.5, Set.of(), (float) sp[3], 0, true);
         }
         phase = Phase.RUNNING;
@@ -236,11 +270,17 @@ public final class Game {
         spawnWorld(w);
         for (ServerPlayerEntity p : pool) {
             if (role(p) == Role.MANIAC) {
-                title(p, "МАНЬЯК", 0xE03030, "Не дай никому сбежать из лагеря");
+            title(p, "МАНЬЯК", 0xE03030, location instanceof ChristmasFactoryLocation
+                    ? "Не дай никому сбежать с фабрики" : "Не дай никому сбежать из лагеря");
                 notice(p, "Ты маньяк. Топор, капканы и рубильник — твои инструменты.", 2);
             } else {
-                title(p, "ВЫЖИВШИЙ", 0x40D080, "Найди способ выбраться из лагеря");
-                notice(p, "4 пути спасения: грузовик, лодка, рация, КПП. Клавиша F — подсветить предметы.", 1);
+                if (location instanceof ChristmasFactoryLocation) {
+                    title(p, "ВЫЖИВШИЙ", 0x40D080, "Найди способ выбраться с фабрики");
+                    notice(p, "Главный выход фабрики. Клавиша F — подсветить предметы.", 1);
+                } else {
+                    title(p, "ВЫЖИВШИЙ", 0x40D080, "Найди способ выбраться из лагеря");
+                    notice(p, "4 пути спасения: грузовик, лодка, рация, КПП. Клавиша F — подсветить предметы.", 1);
+                }
             }
             Ents.play(p, "custom.sounds.alarm", 0.6f, 1f);
         }
@@ -253,15 +293,18 @@ public final class Game {
         p.changeGameMode(GameMode.ADVENTURE);
         PState s = st(p);
         s.role = r;
+        s.survivorSide=r!=Role.MANIAC;
         s.stamina = staminaMax(s); s.exhausted = false; s.pillsUsed = 0; s.stun = 0;
         s.lastJumps = p.getStatHandler().getStat(Stats.CUSTOM, Stats.JUMP);
         s.bearCd = new int[2]; s.wireCd = new int[2];
-        int hp = r == Role.MANIAC ? cfg.maniacMaxHp : cfg.playerMaxHp + (r == Role.PEACEFUL ? s.bonusHp : 0);
+        int hp = r == Role.MANIAC ? cfg.maniacMaxHp : cfg.playerMaxHp;
         EntityAttributeInstance mh = p.getAttributeInstance(EntityAttributes.MAX_HEALTH);
         if (mh != null) mh.setBaseValue(Math.max(1, hp));
         p.setHealth(Math.max(1, hp));
         p.getHungerManager().setFoodLevel(20);
         clearMods(p);
+        EntityAttributeInstance speed=p.getAttributeInstance(EntityAttributes.MOVEMENT_SPEED);
+        if(speed!=null){if(r!=Role.MANIAC&&s.sprintAttr>0)speed.addTemporaryModifier(new EntityAttributeModifier(SHOP_SPRINT,s.sprintAttr,EntityAttributeModifier.Operation.ADD_VALUE));if(r==Role.MANIAC&&s.adrenalinePct>0)speed.addTemporaryModifier(new EntityAttributeModifier(SHOP_ADRENALINE,s.adrenalinePct,EntityAttributeModifier.Operation.ADD_MULTIPLIED_BASE));}
         effect(p, StatusEffects.SATURATION, 20 * 5, 0);
         joinTeam(p, switch (r) { case MANIAC -> "maniac"; case PEACEFUL -> "peaceful"; case POLICE -> "police"; default -> "hub"; });
         switch (r) {
@@ -285,7 +328,7 @@ public final class Game {
 
     void clearMods(ServerPlayerEntity p) {
         EntityAttributeInstance sp = p.getAttributeInstance(EntityAttributes.MOVEMENT_SPEED);
-        if (sp != null) { sp.removeModifier(STAMINA_SLOW); sp.removeModifier(STUN_SLOW); }
+        if (sp != null) { sp.removeModifier(STAMINA_SLOW); sp.removeModifier(STUN_SLOW); sp.removeModifier(SHOP_SPRINT); sp.removeModifier(SHOP_ADRENALINE); }
         EntityAttributeInstance j = p.getAttributeInstance(EntityAttributes.JUMP_STRENGTH);
         if (j != null) { j.removeModifier(STAMINA_JUMP); j.removeModifier(STUN_SLOW); }
     }
@@ -400,6 +443,7 @@ public final class Game {
 
     // ============================================================ interaction entry points
     public ActionResult onUseEntity(ServerPlayerEntity p, Entity target) {
+        st(p).lastActivityTick=tick;
         if (!running()) return ActionResult.PASS;
         Obj o = objs.get(target.getUuid());
         if (o == null) return ActionResult.PASS;
@@ -482,6 +526,7 @@ public final class Game {
     }
 
     public ActionResult onUseBlock(ServerPlayerEntity p, BlockPos pos) {
+        st(p).lastActivityTick=tick;
         if (!running()) return ActionResult.PASS;
         PState s = st(p);
         if (!isActive(p) || s.stun > 0) return ActionResult.FAIL;
@@ -495,6 +540,7 @@ public final class Game {
 
     /** Right-click with an item in the air. Returns true if handled. */
     public boolean onUseItem(ServerPlayerEntity p, ItemStack stack) {
+        st(p).lastActivityTick=tick;
         if (!running()) return false;
         PState s = st(p);
         String mid = Items.mid(stack);
@@ -514,22 +560,15 @@ public final class Game {
         ServerWorld w = world();
         switch (mid) {
             case "bear_trap" -> {
-                int slot = s.bearCd[0] == 0 ? 0 : s.bearCd[1] == 0 ? 1 : -1;
+                int slot = firstReadySlot(s.bearCd);
                 if (slot < 0) return true;
                 stack.decrement(1);
-                s.bearCd[slot] = 900;
+                s.bearCd[slot] = Math.max(600,cfg.bearTrapCooldown*20-s.trapmasterLvl*100);
                 Vec3d c = Vec3d.ofBottomCenter(p.getBlockPos());
                 Trap t = new Trap();
                 t.kind = "bear"; t.owner = p.getUuid(); t.a = c;
-                var plate = Ents.block(w, c, Blocks.HEAVY_WEIGHTED_PRESSURE_PLATE.getDefaultState(), new Vector3f(0.6f), new Vector3f(-0.3f, 0.01f, -0.3f));
-                var base = Ents.block(w, c, Blocks.IRON_TRAPDOOR.getDefaultState(), new Vector3f(0.9f), new Vector3f(-0.45f, 0.005f, -0.45f));
-                if (plate != null) t.parts.add(plate.getUuid());
-                if (base != null) t.parts.add(base.getUuid());
-                for (int i = 0; i < 6; i++) {
-                    float x = i < 3 ? -0.43f : 0.21f, z = -0.36f + (i % 3) * 0.25f;
-                    var spike = Ents.block(w, c, Blocks.POINTED_DRIPSTONE.getDefaultState(), new Vector3f(0.22f, 0.25f, 0.22f), new Vector3f(x, 0.1f, z));
-                    if (spike != null) t.parts.add(spike.getUuid());
-                }
+                var model = Ents.item(w, c, Items.bearTrap(), 1f, p.getYaw(), null);
+                if (model != null) t.parts.add(model.getUuid());
                 traps.add(t);
                 Ents.playAt(w, c, "custom.sounds.trap_place", 0.5f, 1);
                 notice(p, "Капкан установлен", 0);
@@ -537,14 +576,12 @@ public final class Game {
             }
             case "wire" -> {
                 if (s.wireA != null) { notice(p, "Сначала поставьте второй конец", 3); return true; }
-                int slot = s.wireCd[0] == 0 ? 0 : s.wireCd[1] == 0 ? 1 : -1;
+                int slot = firstReadySlot(s.wireCd);
                 if (slot < 0) return true;
                 stack.decrement(1);
-                s.wireCd[slot] = 900;
+                s.wireCd[slot] = Math.max(600,cfg.wireTrapCooldown*20-s.trapmasterLvl*100);
                 s.wireA = p.getPos();
                 s.wirePending = 1200;
-                var post = Ents.block(w, s.wireA, Blocks.STRIPPED_DARK_OAK_LOG.getDefaultState(), new Vector3f(0.12f, 0.4f, 0.12f), new Vector3f(-0.06f, 0, -0.06f));
-                s.wirePost = post == null ? null : post.getUuid();
                 p.getInventory().offerOrDrop(Items.wire(true));
                 Ents.playAt(w, s.wireA, "custom.sounds.wire_place", 0.5f, 1.2f);
                 notice(p, "Первый конец установлен. Второй — не дальше 5 блоков", 0);
@@ -557,24 +594,18 @@ public final class Game {
                 stack.decrement(1);
                 Trap t = new Trap();
                 t.kind = "wire"; t.owner = p.getUuid(); t.a = s.wireA.add(0, 0.3, 0); t.b = b.add(0, 0.3, 0);
-                if (s.wirePost != null) t.parts.add(s.wirePost);
-                var post = Ents.block(w, b, Blocks.STRIPPED_DARK_OAK_LOG.getDefaultState(), new Vector3f(0.12f, 0.4f, 0.12f), new Vector3f(-0.06f, 0, -0.06f));
-                if (post != null) t.parts.add(post.getUuid());
                 Vec3d dir = t.b.subtract(t.a);
                 double len = dir.length();
-                var line = EntityType.BLOCK_DISPLAY.create(w, SpawnReason.COMMAND);
-                if (line != null && len > 0.01) {
-                    line.refreshPositionAndAngles(t.a.x, t.a.y, t.a.z, 0, 0);
-                    line.setBlockState(Blocks.WHITE_CONCRETE.getDefaultState());
-                    org.joml.Quaternionf q = new org.joml.Quaternionf().rotationTo(new Vector3f(0, 0, 1), new Vector3f((float) dir.x, (float) dir.y, (float) dir.z).normalize());
-                    Vector3f trans = new Vector3f(-0.0125f, -0.0125f, 0).rotate(q);
-                    line.setTransformation(new net.minecraft.util.math.AffineTransformation(trans, q, new Vector3f(0.025f, 0.025f, (float) len), new org.joml.Quaternionf()));
-                    line.addCommandTag(Ents.TAG);
-                    w.spawnEntity(line);
-                    t.parts.add(line.getUuid());
+                if (len > 0.01) {
+                    Vec3d center = t.a.add(t.b).multiply(0.5);
+                    float yaw = (float) Math.toDegrees(Math.atan2(-dir.x, dir.z));
+                    float lengthScale = (float) (len / 0.525);
+                    var model = Ents.display(w, center, Items.wire(false), ModelTransformationMode.GROUND, yaw,
+                            null, new Quaternionf(), new Vector3f(1f, 1f, lengthScale));
+                    if (model != null) t.parts.add(model.getUuid());
                 }
                 traps.add(t);
-                s.wireA = null; s.wirePost = null;
+                s.wireA = null;
                 Ents.playAt(w, b, "custom.sounds.wire_place", 0.5f, 1);
                 notice(p, "Растяжка установлена", 0);
                 return true;
@@ -624,6 +655,7 @@ public final class Game {
     public boolean onAttack(ServerPlayerEntity attacker, Entity target) {
         if (!running()) return false;
         PState a = st(attacker);
+        a.lastActivityTick=tick;
         if (!isActive(attacker) || a.stun > 0) return true;
         if (a.hitCd > 0) return true;
         // body doll left behind by a camera viewer
@@ -643,19 +675,20 @@ public final class Game {
         }
         if (!(target instanceof ServerPlayerEntity victim)) return true;
         PState v = st(victim);
+        v.lastActivityTick=tick;
         a.hitCd = 10;
         if (a.role == Role.MANIAC && (v.role == Role.PEACEFUL || v.role == Role.POLICE)) {
             if (!Items.mid(held(attacker)).equals("axe")) return true;
             if (attacker.getAttackCooldownProgress(0.5f) < 0.8f) return true;
             attacker.resetLastAttackedTicks();
-            if (v.dodgePct > 0 && rnd.nextInt(100) < v.dodgePct) {
+            if (v.instinctPct > 0 && rnd.nextInt(100) < v.instinctPct) {
                 Ents.playAt(world(), victim.getPos(), "minecraft:entity.player.attack.nodamage", 1, 1.2f);
                 notice(attacker, "Промах!", 3);
                 notice(victim, "Вы увернулись от удара!", 1);
                 return true;
             }
             hurt(victim, attacker, hunt() ? 1000 : 2);
-            stun(attacker, 100);
+            stun(attacker, 100, false);
             return true;
         }
         if (v.role == Role.MANIAC && a.role == Role.PEACEFUL) {
@@ -668,11 +701,13 @@ public final class Game {
                     notice(attacker, "Монтировка соскочила!", 2);
                     return true;
                 }
-                stun(victim, 200);
-                notice(attacker, "Маньяк оглушён на 10 секунд — бегите!", 1);
-                shop.reward(attacker, Shop.R_STUN, "оглушение маньяка");
+                stun(victim, 60 + rnd.nextInt(41), true);
+                spendCrowbar(attacker, h, 1);
+                notice(attacker, "Маньяк оглушён — бегите!", 1);
+                if(a.paidStuns<2){a.paidStuns++;shop.reward(attacker,10,"Оглушение");}
+                if(wasRecentlyHitByManiac(victim.getUuid())&&a.paidRescues<2){a.paidRescues++;shop.reward(attacker,8,"Спасение");}
             } else {
-                stun(victim, cfg.stunSeconds * 20);
+                stun(victim, cfg.stunSeconds * 20, true);
             }
             return true;
         }
@@ -686,11 +721,18 @@ public final class Game {
         return true; // no friendly fire
     }
 
+    private static int firstReadySlot(int[] cooldowns) {
+        for (int i = 0; i < cooldowns.length; i++) if (cooldowns[i] == 0) return i;
+        return -1;
+    }
+
     boolean allowDamage;
 
     public boolean allowDamage(ServerPlayerEntity p) { return !running() || !players.containsKey(p.getUuid()) || allowDamage; }
 
     public void hurt(ServerPlayerEntity p, ServerPlayerEntity by, float amount) {
+        PState victimState=st(p); victimState.lastActivityTick=tick;
+        if(by!=null&&role(by)==Role.MANIAC){victimState.lastManiacHit=tick;victimState.lastManiacAttacker=by.getUuid();st(by).lastActivityTick=tick;if(victimState.holdKey!=null&&role(p)==Role.PEACEFUL)shop.reward(by,(int)Math.round(2*maniacRewardK),"Срыв действия");}
         allowDamage = true;
         try {
             ServerWorld w = world();
@@ -700,6 +742,10 @@ public final class Game {
     }
 
     void stun(ServerPlayerEntity p, int ticks) {
+        stun(p,ticks,false);
+    }
+    void stun(ServerPlayerEntity p, int ticks, boolean reducible) {
+        if(reducible&&role(p)==Role.MANIAC){int lvl=st(p).tenacityLvl;ticks=Math.max(20,ticks-lvl*10);}
         PState s = st(p);
         s.stun = Math.max(s.stun, ticks);
         effect(p, StatusEffects.BLINDNESS, ticks + 10, 0);
@@ -727,6 +773,8 @@ public final class Game {
         if (s.inCam) endCamera(p, s, false);
         p.setHealth(p.getMaxHealth());
         Role was = s.role;
+        s.deathTick=tick;
+        if(by!=null&&role(by)==Role.MANIAC){boolean escapeZone=location.escapeAt(p.getBoundingBox(),phase==Phase.POLICE)!=null;shop.reward(by,(int)Math.round((escapeZone?8:6)*maniacRewardK),escapeZone?"Срыв побега":"Убийство");}
         if (was == Role.PEACEFUL || was == Role.POLICE) {
             // corpse with loot
             List<ItemStack> loot = new ArrayList<>();
@@ -735,7 +783,11 @@ public final class Game {
                 if (!it.isEmpty() && !Items.mid(it).equals("baton")) loot.add(it.copy());
             }
             Vec3d at = p.getPos();
-            Ents.item(w, at.add(0, 0.1, 0), model("dead"), 1f, p.getYaw(), null);
+            ItemStack corpseModel = model("dead");
+            net.minecraft.nbt.NbtCompound corpseData = Items.data(corpseModel);
+            corpseData.putString("corpse_owner", p.getUuid().toString());
+            Items.setData(corpseModel, corpseData);
+            Ents.item(w, at.add(0, 0.1, 0), corpseModel, 1f, p.getYaw(), null);
             InteractionEntity ie = Ents.interaction(w, at, 1.2f, 0.5f);
             if (ie != null) objs.put(ie.getUuid(), new Obj("corpse", ItemStack.EMPTY, null, loot));
             Ents.playAt(w, at, "minecraft:entity.player.death", 1.2f, 0.8f);
@@ -762,14 +814,15 @@ public final class Game {
 
     public void escape(ServerPlayerEntity p, String how) {
         PState s = st(p);
-        if (s.role != Role.PEACEFUL) return;
+        if (s.role != Role.PEACEFUL && s.role != Role.POLICE) return;
+        s.lastActivityTick=tick;
         if (s.inCam) endCamera(p, s, false);
         s.role = Role.ESCAPED;
         p.getInventory().clear();
         p.clearStatusEffects();
         p.changeGameMode(GameMode.SPECTATOR);
         title(p, "ВЫ СБЕЖАЛИ", 0x40D080, how);
-        shop.reward(p, Shop.R_ESCAPE, "побег");
+        shop.reward(p, 12, "Побег");
         noticeAll(s.name + " сбежал " + how + "!", 4);
         checkEnd();
     }
@@ -783,21 +836,31 @@ public final class Game {
         if (maniacs == 0) finish(false, "Маньяк обезврежен");
         else if (peaceful == 0 && police == 0) {
             if (escaped > 0) finish(false, "Сбежали: " + escaped);
-            else if (phase != Phase.HUNT || withRole(Role.DEAD).isEmpty()) finish(true, "Никто не выжил");
+            else finish(true, "Никто не выжил");
         }
     }
 
     void finish(boolean maniacWon, String reason) {
         phase = Phase.ENDING;
         endTimer = 200;
+        boolean teamEscape=players.values().stream().anyMatch(state->state.role==Role.ESCAPED);
         for (ServerPlayerEntity p : online()) {
             PState s = players.get(p.getUuid());
             if (s == null) continue;
-            boolean alive = s.role == Role.MANIAC || s.role == Role.PEACEFUL || s.role == Role.POLICE || s.role == Role.ESCAPED;
             boolean maniacSide = s.role == Role.MANIAC || (s.role == Role.DEAD && !s.survivorSide);
-            if (s.role == Role.POLICE) { shop.reward(p, Shop.R_PLAYED, "участие"); continue; }
-            if (maniacWon == maniacSide) shop.reward(p, alive ? Shop.R_WIN : Shop.R_TEAM_WIN, "победа");
-            else shop.reward(p, Shop.R_PLAYED, "участие");
+            if(!maniacWon&&teamEscape&&s.survivorSide)shop.reward(p,8,"Победа команды");
+            if(maniacWon&&maniacSide)shop.reward(p,12,"Полная победа");
+            boolean diedEarly=s.role==Role.DEAD&&s.deathTick>=0;
+            double elapsedForScale=diedEarly?s.deathTick:elapsed;
+            double fraction=elapsedForScale/(double)(cfg.gameMinutes*60*20); double early=fraction<1.0/6?0.25:fraction<1.0/3?0.5:fraction<2.0/3?0.75:1.0;
+            double activity=tick-s.lastActivityTick>3600?0.3:1.0;
+            int earned=shop.finalizeRound(p,s,diedEarly?early:1);
+            List<Net.StatsLine> lines=new ArrayList<>();s.ledger.forEach((label,v)->lines.add(new Net.StatsLine(label,v[0],v[1])));
+            List<String> mods=new ArrayList<>();mods.add("Состав "+initialSurvivors+"/"+initialManiacs+" ×"+String.format(Locale.ROOT,"%.2f",maniacRewardK));
+            if(diedEarly&&early<1){int seconds=(int)(s.deathTick/20);boolean clamped=s.deathTick<(long)cfg.gameMinutes*60*20/3;mods.add("☠ Ранняя смерть "+seconds/60+":"+String.format(Locale.ROOT,"%02d",seconds%60)+" ×"+early+" → "+earned+(clamped?" (лимит 3–10)":""));}
+            if(activity<1&&(s.ledger.containsKey("Пассивный доход")||s.ledger.containsKey("Победа команды")))mods.add("Пассив/команда ×0.3 (простой)");
+            String roleName=s.survivorSide?"ВЫЖИВШИЙ":"МАНЬЯК";
+            if(ServerPlayNetworking.canSend(p,Net.Stats.ID))ServerPlayNetworking.send(p,new Net.Stats(roleName.trim(),reason,elapsed/20,lines,mods,earned,shop.wallet.get(p.getUuid()).coins));
         }
         for (ServerPlayerEntity p : online()) {
             if (!players.containsKey(p.getUuid())) continue;
@@ -1038,7 +1101,7 @@ public final class Game {
         if (blackout) { notice(p, "Нет питания — камеры не работают", 3); return; }
         if (s.camCd > 0) { notice(p, "Монитор перегрет: " + (s.camCd / 20 + 1) + " с", 3); return; }
         scanCameras(world());
-        if (cameras.isEmpty()) { notice(p, "В лагере не найдено ни одной камеры (camera_l1_*)", 3); return; }
+        if (cameras.isEmpty()) { notice(p, "На карте не найдено ни одной камеры (camera_l1_*)", 3); return; }
         ServerWorld w = world();
         s.inCam = true; s.camIdx = 0; s.camTime = 40 * 20;
         s.camOrigin = p.getPos(); s.camYaw = p.getYaw(); s.camPitch = p.getPitch();
@@ -1205,19 +1268,19 @@ public final class Game {
     }
 
     void tickPlayer(ServerWorld w, ServerPlayerEntity p, PState s) {
+        if(s.role==Role.MANIAC){for(ServerPlayerEntity survivor:withRole(Role.PEACEFUL))if(survivor.squaredDistanceTo(p)<=144){s.lastActivityTick=tick;st(survivor).lastActivityTick=tick;}}
         if (s.stun > 0) s.stun--;
         if (s.crowbarCd > 0) s.crowbarCd--;
         if (s.glowCd > 0) s.glowCd--;
         if (s.hitCd > 0) s.hitCd--;
         if (s.camCd > 0) s.camCd--;
         if (s.holdKey != null && tick - s.holdLast > 6) { s.holdKey = null; s.holdTicks = 0; }
-        for (int i = 0; i < 2; i++) {
-            if (s.bearCd[i] > 0 && --s.bearCd[i] == 0 && s.role == Role.MANIAC) { p.getInventory().offerOrDrop(Items.bearTrap()); notice(p, "Капкан готов", 0); }
-            if (s.wireCd[i] > 0 && --s.wireCd[i] == 0 && s.role == Role.MANIAC) { p.getInventory().offerOrDrop(Items.wire(false)); notice(p, "Растяжка готова", 0); }
+        for (int i = 0; i < Math.max(s.bearCd.length, s.wireCd.length); i++) {
+            if (i < s.bearCd.length && s.bearCd[i] > 0 && --s.bearCd[i] == 0 && s.role == Role.MANIAC) { p.getInventory().offerOrDrop(Items.bearTrap()); notice(p, "Капкан готов", 0); }
+            if (i < s.wireCd.length && s.wireCd[i] > 0 && --s.wireCd[i] == 0 && s.role == Role.MANIAC) { p.getInventory().offerOrDrop(Items.wire(false)); notice(p, "Растяжка готова", 0); }
         }
         if (s.wireA != null && --s.wirePending <= 0) {
-            Ents.kill(w, s.wirePost);
-            s.wireA = null; s.wirePost = null;
+            s.wireA = null;
             p.getInventory().remove(st -> Items.mid(st).equals("wire_end"), 64, p.playerScreenHandler.getCraftingInput());
         }
         // knock-down crawl
@@ -1233,17 +1296,16 @@ public final class Game {
         if (s.inCam) tickCamera(w, p, s);
 
         Role r = s.role;
+        if(r==Role.PEACEFUL&&tick>0&&tick%6000==0&&s.passivePaid<cfg.gameMinutes/5){double mult=tick-s.lastActivityTick>3600?0.3:1.0;s.passiveCarry+=mult;if(s.passiveCarry>=1){int n=(int)s.passiveCarry;s.passiveCarry-=n;s.passivePaid+=n;shop.reward(p,n,"Пассивный доход");}}
         if (r == Role.PEACEFUL || r == Role.POLICE) {
             if (cfg.stamina) tickStamina(p, s);
             if ((blackout || cfg.darkMap) && !s.inCam) effect(p, StatusEffects.DARKNESS, 40, 0);
             if (tick % 20 == 0) tickCarry(p, s);
             if (s.role == Role.PEACEFUL && p.isUsingItem() && Items.mid(p.getActiveItem()).equals("radio")) radioDialogue(p);
-            if (r == Role.PEACEFUL) {
-                if (tick % 5 == 0) tickHeartbeat(p, s);
-                Box box = p.getBoundingBox();
-                String how = location.escapeAt(box, phase == Phase.POLICE);
-                if (how != null) escape(p, how);
-            }
+            if (r == Role.PEACEFUL && tick % 5 == 0) tickHeartbeat(p, s);
+            Box box = p.getBoundingBox();
+            String how = location.escapeAt(box, phase == Phase.POLICE);
+            if (how != null) escape(p, how);
         } else if (r == Role.MANIAC) {
             if (cfg.maniacStamina) tickStamina(p, s);
             if (cfg.darkMap && tick % 40 == 0) effect(p, StatusEffects.NIGHT_VISION, 400, 0);
@@ -1273,7 +1335,7 @@ public final class Game {
     }
 
     int staminaMax(PState s) {
-        return s.role == Role.MANIAC ? cfg.maniacStaminaMax : cfg.survivorStamina * (100 + s.staminaBonusPct) / 100;
+        return s.role == Role.MANIAC ? cfg.maniacStaminaMax : cfg.survivorStamina;
     }
 
     int carriedWeight(ServerPlayerEntity p) {
@@ -1299,7 +1361,7 @@ public final class Game {
         int dj = jumps - s.lastJumps;
         s.lastJumps = jumps;
         if (p.isSprinting()) s.stamina -= sprint;
-        else if (p.isOnGround()) s.stamina += 1;
+        else if (p.isOnGround()) { double gain=1+(maniac?0:s.staminaRegenPct/100.0); s.regenCarry+=gain; int whole=(int)s.regenCarry;s.stamina+=whole;s.regenCarry-=whole; }
         if (dj > 0) s.stamina -= jump * dj;
         s.stamina = Math.max(0, Math.min(max, s.stamina));
         if (s.stamina == 0) s.exhausted = true;
@@ -1426,15 +1488,17 @@ public final class Game {
         w.spawnParticles(ParticleTypes.CLOUD, at.x, at.y + 0.3, at.z, 30, 1, 0.5, 1, 0.05);
         Ents.playAt(w, at, "minecraft:entity.firework_rocket.large_blast", 2, 1.4f);
         ServerPlayerEntity owner = server.getPlayerManager().getPlayer(gr.owner);
-        int hit = 0;
+        int hit = 0; boolean rescued=false;
         for (ServerPlayerEntity m : withRole(Role.MANIAC)) {
-            if (m.getPos().distanceTo(at) > 4) continue;
-            stun(m, 100);
+            if (m.getPos().distanceTo(at) > 5) continue;
+            stun(m, 60, true);
+            if(wasRecentlyHitByManiac(m.getUuid()))rescued=true;
             hit++;
         }
         if (owner != null && hit > 0) {
             notice(owner, hit == 1 ? "Маньяк оглушён гранатой!" : "Оглушено маньяков: " + hit, 1);
-            shop.reward(owner, Shop.R_STUN * hit, "оглушение маньяка гранатой");
+            PState ownerState=st(owner); for(int i=0;i<hit&&ownerState.paidStuns<2;i++){ownerState.paidStuns++;shop.reward(owner,10,"Оглушение гранатой");}
+            if(rescued&&ownerState.paidRescues<2){ownerState.paidRescues++;shop.reward(owner,8,"Спасение гранатой");}
         }
     }
 
@@ -1443,18 +1507,20 @@ public final class Game {
         Trap best = null; double bd = 2.5;
         Vec3d at = p.getPos().add(0, 0.3, 0);
         for (Trap t : traps) {
-            if (!t.kind.equals("wire")) continue;
-            double d = segDist(at, t.a, t.b);
+            double d;
+            if(t.kind.equals("wire")) d=segDist(at,t.a,t.b);
+            else if(t.kind.equals("bear")) d=at.distanceTo(t.a);
+            else continue;
             if (d < bd) { bd = d; best = t; }
         }
-        if (best == null) { if (!throttled(p, "shears")) notice(p, "Рядом нет растяжки", 0); return; }
+        if (best == null) { if (!throttled(p, "shears")) notice(p, "Рядом нет ловушки", 0); return; }
         for (UUID u : best.parts) Ents.kill(w, u);
         traps.remove(best);
         Ents.playAt(w, p.getPos(), "minecraft:entity.sheep.shear", 1, 1);
         var n = Items.data(stack);
         int uses = n.getInt("uses") - 1;
-        if (uses <= 0) { stack.decrement(1); notice(p, "Растяжка обезврежена. Кусачки сломались", 1); }
-        else { n.putInt("uses", uses); Items.setData(stack, n); notice(p, "Растяжка обезврежена (осталось: " + uses + ")", 1); }
+        if (uses <= 0) { stack.decrement(1); notice(p, best.kind.equals("bear") ? "Капкан обезврежен. Кусачки сломались" : "Растяжка обезврежена. Кусачки сломались", 1); }
+        else { n.putInt("uses", uses); Items.setData(stack, n); notice(p, best.kind.equals("bear") ? "Капкан обезврежен (осталось: " + uses + ")" : "Растяжка обезврежена (осталось: " + uses + ")", 1); }
     }
 
     static double segDist(Vec3d p, Vec3d a, Vec3d b) {
@@ -1543,7 +1609,7 @@ public final class Game {
         PState s = players.get(p.getUuid());
         if (s == null) return;
         if (s.inCam) endCamera(p, s, false);
-        if (isActive(p)) { s.role = Role.DEAD; checkEnd(); }
+        if (isActive(p)) { s.deathTick = tick; s.role = Role.DEAD; checkEnd(); }
     }
 
     public void offlineHack() { Hand.values(); }
