@@ -2,7 +2,7 @@
 	"format_version": "26.3",
 	"credit": "Made with Blockbench",
 	"textures": {
-		"0": "block/rkn_63_switch"
+		"0": "item/rubilnik_off"
 	},
 	"elements": [
 		{

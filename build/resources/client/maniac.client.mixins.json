@@ -1,1 +1,1 @@
-{ "required": true, "package": "com.maniac.mod.mixin.client", "compatibilityLevel": "JAVA_21", "client": ["InGameHudMixin", "CorpseItemDisplayRendererMixin"], "injectors": { "defaultRequire": 1 } }
+{"required":true,"package":"com.maniac.mod.mixin.client","compatibilityLevel":"JAVA_21","client":["InGameHudMixin","CorpseItemDisplayRendererMixin","BlockDisplayDistanceMixin","StaticBlockDisplayDispatcherMixin","CameraViewMixin","CameraMouseMixin","MinecraftClientMixin","ChatHudMixin","ChatScreenMixin"],"injectors":{"defaultRequire":1}}

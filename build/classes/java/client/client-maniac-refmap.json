@@ -1,27 +1,89 @@
 {
   "mappings": {
+    "com/maniac/mod/mixin/client/BlockDisplayDistanceMixin": {
+      "shouldRender(D)Z": "Lnet/minecraft/class_8113;method_5640(D)Z"
+    },
+    "com/maniac/mod/mixin/client/CameraMouseMixin": {
+      "Lnet/minecraft/client/network/ClientPlayerEntity;changeLookDirection(DD)V": "Lnet/minecraft/class_746;method_5872(DD)V",
+      "updateMouse": "Lnet/minecraft/class_312;method_1606(D)V"
+    },
+    "com/maniac/mod/mixin/client/CameraViewMixin": {
+      "update": "Lnet/minecraft/class_4184;method_19321(Lnet/minecraft/class_1922;Lnet/minecraft/class_1297;ZZF)V"
+    },
+    "com/maniac/mod/mixin/client/ChatHudMixin": {
+      "Lnet/minecraft/client/gui/DrawContext;fill(IIIII)V": "Lnet/minecraft/class_332;method_25294(IIIII)V",
+      "getVisibleLineCount": "Lnet/minecraft/class_338;method_1813()I",
+      "getWidth()I": "Lnet/minecraft/class_338;method_1811()I",
+      "render": "Lnet/minecraft/class_338;method_1805(Lnet/minecraft/class_332;IIIZ)V",
+      "toChatLineY": "Lnet/minecraft/class_338;method_44724(D)D"
+    },
+    "com/maniac/mod/mixin/client/ChatScreenMixin": {
+      "Lnet/minecraft/client/gui/DrawContext;fill(IIIII)V": "Lnet/minecraft/class_332;method_25294(IIIII)V",
+      "render": "Lnet/minecraft/class_408;method_25394(Lnet/minecraft/class_332;IIF)V"
+    },
     "com/maniac/mod/mixin/client/CorpseItemDisplayRendererMixin": {
       "render": "Lnet/minecraft/class_8138$class_8140;method_49055(Lnet/minecraft/class_10038;Lnet/minecraft/class_4587;Lnet/minecraft/class_4597;IF)V"
     },
     "com/maniac/mod/mixin/client/InGameHudMixin": {
+      "render": "Lnet/minecraft/class_329;method_1753(Lnet/minecraft/class_332;Lnet/minecraft/class_9779;)V",
       "renderExperienceBar": "Lnet/minecraft/class_329;method_1754(Lnet/minecraft/class_332;I)V",
+      "renderHeldItemTooltip": "Lnet/minecraft/class_329;method_1749(Lnet/minecraft/class_332;)V",
+      "renderHotbar": "Lnet/minecraft/class_329;method_1759(Lnet/minecraft/class_332;Lnet/minecraft/class_9779;)V",
       "renderStatusBars": "Lnet/minecraft/class_329;method_1760(Lnet/minecraft/class_332;)V"
     },
     "com/maniac/mod/mixin/client/KeyboardInputMixin": {
       "tick": "Lnet/minecraft/class_743;method_3129(ZF)V"
+    },
+    "com/maniac/mod/mixin/client/MinecraftClientMixin": {
+      "handleInputEvents": "Lnet/minecraft/class_310;method_1508()V",
+      "setScreen": "Lnet/minecraft/class_310;method_1507(Lnet/minecraft/class_437;)V"
+    },
+    "com/maniac/mod/mixin/client/StaticBlockDisplayDispatcherMixin": {
+      "render(Lnet/minecraft/entity/Entity;DDDFLnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;I)V": "Lnet/minecraft/class_898;method_62424(Lnet/minecraft/class_1297;DDDFLnet/minecraft/class_4587;Lnet/minecraft/class_4597;I)V"
     }
   },
   "data": {
     "named:intermediary": {
+      "com/maniac/mod/mixin/client/BlockDisplayDistanceMixin": {
+        "shouldRender(D)Z": "Lnet/minecraft/class_8113;method_5640(D)Z"
+      },
+      "com/maniac/mod/mixin/client/CameraMouseMixin": {
+        "Lnet/minecraft/client/network/ClientPlayerEntity;changeLookDirection(DD)V": "Lnet/minecraft/class_746;method_5872(DD)V",
+        "updateMouse": "Lnet/minecraft/class_312;method_1606(D)V"
+      },
+      "com/maniac/mod/mixin/client/CameraViewMixin": {
+        "update": "Lnet/minecraft/class_4184;method_19321(Lnet/minecraft/class_1922;Lnet/minecraft/class_1297;ZZF)V"
+      },
+      "com/maniac/mod/mixin/client/ChatHudMixin": {
+        "Lnet/minecraft/client/gui/DrawContext;fill(IIIII)V": "Lnet/minecraft/class_332;method_25294(IIIII)V",
+        "getVisibleLineCount": "Lnet/minecraft/class_338;method_1813()I",
+        "getWidth()I": "Lnet/minecraft/class_338;method_1811()I",
+        "render": "Lnet/minecraft/class_338;method_1805(Lnet/minecraft/class_332;IIIZ)V",
+        "toChatLineY": "Lnet/minecraft/class_338;method_44724(D)D"
+      },
+      "com/maniac/mod/mixin/client/ChatScreenMixin": {
+        "Lnet/minecraft/client/gui/DrawContext;fill(IIIII)V": "Lnet/minecraft/class_332;method_25294(IIIII)V",
+        "render": "Lnet/minecraft/class_408;method_25394(Lnet/minecraft/class_332;IIF)V"
+      },
       "com/maniac/mod/mixin/client/CorpseItemDisplayRendererMixin": {
         "render": "Lnet/minecraft/class_8138$class_8140;method_49055(Lnet/minecraft/class_10038;Lnet/minecraft/class_4587;Lnet/minecraft/class_4597;IF)V"
       },
       "com/maniac/mod/mixin/client/InGameHudMixin": {
+        "render": "Lnet/minecraft/class_329;method_1753(Lnet/minecraft/class_332;Lnet/minecraft/class_9779;)V",
         "renderExperienceBar": "Lnet/minecraft/class_329;method_1754(Lnet/minecraft/class_332;I)V",
+        "renderHeldItemTooltip": "Lnet/minecraft/class_329;method_1749(Lnet/minecraft/class_332;)V",
+        "renderHotbar": "Lnet/minecraft/class_329;method_1759(Lnet/minecraft/class_332;Lnet/minecraft/class_9779;)V",
         "renderStatusBars": "Lnet/minecraft/class_329;method_1760(Lnet/minecraft/class_332;)V"
       },
       "com/maniac/mod/mixin/client/KeyboardInputMixin": {
         "tick": "Lnet/minecraft/class_743;method_3129(ZF)V"
+      },
+      "com/maniac/mod/mixin/client/MinecraftClientMixin": {
+        "handleInputEvents": "Lnet/minecraft/class_310;method_1508()V",
+        "setScreen": "Lnet/minecraft/class_310;method_1507(Lnet/minecraft/class_437;)V"
+      },
+      "com/maniac/mod/mixin/client/StaticBlockDisplayDispatcherMixin": {
+        "render(Lnet/minecraft/entity/Entity;DDDFLnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;I)V": "Lnet/minecraft/class_898;method_62424(Lnet/minecraft/class_1297;DDDFLnet/minecraft/class_4587;Lnet/minecraft/class_4597;I)V"
       }
     }
   }

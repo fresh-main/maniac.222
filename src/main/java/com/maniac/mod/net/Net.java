@@ -8,6 +8,13 @@ import net.minecraft.util.Identifier;
 
 public final class Net {
     private Net() {}
+    public record LobbyInfo(String location, int players, int capacity, int countdown) implements CustomPayload {
+        public static final Id<LobbyInfo> ID = new Id<>(Identifier.of("maniac", "lobby_info"));
+        public static final PacketCodec<RegistryByteBuf, LobbyInfo> CODEC = PacketCodec.of(
+                (p, b) -> { b.writeString(p.location); b.writeVarInt(p.players); b.writeVarInt(p.capacity); b.writeVarInt(p.countdown + 1); },
+                b -> new LobbyInfo(b.readString(), b.readVarInt(), b.readVarInt(), b.readVarInt() - 1));
+        @Override public Id<? extends CustomPayload> getId() { return ID; }
+    }
 
     /**
      * Full HUD state, sent every 2 ticks to players in a match.
@@ -100,6 +107,29 @@ public final class Net {
         @Override public Id<? extends CustomPayload> getId() { return ID; }
     }
 
+    public record ElevatorStep(double dy, double floorY) implements CustomPayload {
+        public static final Id<ElevatorStep> ID = new Id<>(Identifier.of("maniac", "elevator_step"));
+        public static final PacketCodec<RegistryByteBuf, ElevatorStep> CODEC = PacketCodec.of(
+                (p, b) -> { b.writeDouble(p.dy); b.writeDouble(p.floorY); }, b -> new ElevatorStep(b.readDouble(), b.readDouble()));
+        @Override public Id<? extends CustomPayload> getId() { return ID; }
+    }
+
+    public record CameraView(boolean active, float yaw, float pitch) implements CustomPayload {
+        public static final Id<CameraView> ID = new Id<>(Identifier.of("maniac", "camera_view"));
+        public static final PacketCodec<RegistryByteBuf, CameraView> CODEC = PacketCodec.of(
+                (p, b) -> { b.writeBoolean(p.active); b.writeFloat(p.yaw); b.writeFloat(p.pitch); },
+                b -> new CameraView(b.readBoolean(), b.readFloat(), b.readFloat()));
+        @Override public Id<? extends CustomPayload> getId() { return ID; }
+    }
+
+    /** Shows a social link's QR image on the receiving player's HUD. */
+    public record SocialQr(String link) implements CustomPayload {
+        public static final Id<SocialQr> ID = new Id<>(Identifier.of("maniac", "social_qr"));
+        public static final PacketCodec<RegistryByteBuf, SocialQr> CODEC = PacketCodec.of(
+                (p, b) -> b.writeString(p.link, 32), b -> new SocialQr(b.readString(32)));
+        @Override public Id<? extends CustomPayload> getId() { return ID; }
+    }
+
     /** Server → clients: whether a player is crawling (key held or forced by a mechanic). */
     public record CrawlSync(java.util.UUID player, boolean crawling) implements CustomPayload {
         public static final Id<CrawlSync> ID = new Id<>(Identifier.of("maniac", "crawl_sync"));
@@ -110,6 +140,10 @@ public final class Net {
     }
 
     public static void register() {
+        PayloadTypeRegistry.playS2C().register(LobbyInfo.ID, LobbyInfo.CODEC);
+        PayloadTypeRegistry.playS2C().register(CameraView.ID, CameraView.CODEC);
+        PayloadTypeRegistry.playS2C().register(SocialQr.ID, SocialQr.CODEC);
+        PayloadTypeRegistry.playS2C().register(ElevatorStep.ID, ElevatorStep.CODEC);
         PayloadTypeRegistry.playS2C().register(FactoryTerminal.ID, FactoryTerminal.CODEC);
         PayloadTypeRegistry.playS2C().register(Hud.ID, Hud.CODEC);
         PayloadTypeRegistry.playS2C().register(Notice.ID, Notice.CODEC);

@@ -12,6 +12,8 @@ public final class VentBlock {
     public double fx, fy, fz;
     public double bx, by, bz;
     public float yaw;
+    /** This grate can be used to enter the network, but never to leave it. */
+    public boolean exitLocked;
     public List<String> neighbors = new ArrayList<>();
 
     public transient UUID hitbox;

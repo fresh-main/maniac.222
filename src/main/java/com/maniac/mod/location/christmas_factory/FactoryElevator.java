@@ -40,6 +40,11 @@ public class FactoryElevator {
     int minZ = -18;
     int maxZ = -15;
     List<UUID> cabinSlabs = new ArrayList<>();
+    final List<UUID> buttonDecorations = new ArrayList<>();
+    private FactoryElevatorPanel panel;
+    public static int floorHeight(int index) {
+        return new int[]{6, 14, 23, 30, 37}[index];
+    }
     public record Floor(String name, int y, BlockPos callButtonOutside) {
     }
     public record CabinBounds(int minX,int maxX,int minZ,int maxZ,int height )
@@ -64,6 +69,56 @@ public class FactoryElevator {
         bounds = new CabinBounds[1];
         bounds[0] = new CabinBounds(-146, -145, -18, -15, 3);
     }
+    public void spawnButtons(ServerWorld w) {
+        FactoryElevatorPanel configuredPanel = new FactoryElevatorPanel(this);
+        if (configuredPanel.spawn(w)) {
+            panel = configuredPanel;
+            return;
+        }
+        if (g.cfg.factoryElevatorButtons == null) return;
+        for (int i = 0; i < floors.length; i++) {
+            if (i != 3 || unlockedFloors.contains(3)) spawnButton(w, i);
+        }
+    }
+
+    private void spawnButton(ServerWorld w, int index) {
+        if (buttonsInside.containsKey(index) || g.cfg.factoryElevatorButtons == null) return;
+        String setting = g.cfg.factoryElevatorButtons.get(Integer.toString(index));
+        if (setting == null) return;
+        String[] parts = setting.split(",");
+        if (parts.length != 4) return;
+        try {
+            Vec3d center = new Vec3d(Double.parseDouble(parts[0]),
+                    Double.parseDouble(parts[1]) + currentY - floorHeight(0), Double.parseDouble(parts[2]));
+            float yaw = Float.parseFloat(parts[3]);
+            var hit = Ents.interaction(w, center.add(0, -0.18, 0), 0.36f, 0.36f);
+            if (hit == null) return;
+            buttonsInside.put(index, hit.getUuid());
+            g.objs.put(hit.getUuid(), new Game.Obj("elevator_button_" + index, ItemStack.EMPTY, null, null));
+            var model = Ents.display(w, center, new ItemStack(net.minecraft.item.Items.STONE_BUTTON),
+                    net.minecraft.item.ModelTransformationMode.FIXED, yaw, null, new org.joml.Quaternionf(), new Vector3f(0.55f));
+            if (model != null) buttonDecorations.add(model.getUuid());
+            var label = EntityType.TEXT_DISPLAY.create(w, SpawnReason.COMMAND);
+            if (label != null) {
+                label.refreshPositionAndAngles(center.x, center.y + 0.24, center.z, 0, 0);
+                label.setText(net.minecraft.text.Text.literal(index + " · " + floors[index].name()));
+                label.setBillboardMode(DisplayEntity.BillboardMode.CENTER);
+                label.setTransformation(new net.minecraft.util.math.AffineTransformation(
+                        new Vector3f(), new org.joml.Quaternionf(), new Vector3f(0.45f), new org.joml.Quaternionf()));
+                label.addCommandTag(Ents.TAG);
+                w.spawnEntity(label);
+                buttonDecorations.add(label.getUuid());
+            }
+        } catch (NumberFormatException ignored) {}
+    }
+
+    public void unlockSecret(ServerWorld w) {
+        if (unlockedFloors.add(3)) {
+            if (panel != null) panel.spawnKey(w, 3);
+            else spawnButton(w, 3);
+        }
+    }
+
     public boolean Generators()
     {
         return (genA >= 3 && genB >= 3);
@@ -86,10 +141,16 @@ public class FactoryElevator {
         currentFloorIndex = 0;
         unlockedFloors.clear();
         playersInside.clear();
+        for (UUID id : buttonsInside.values()) { Ents.kill(w, id); g.objs.remove(id); }
         buttonsInside.clear();
         genA = genB = 0;
         if (w.getBlockState(ChristmasFactory.GEN_A).isOf(Blocks.WATER_CAULDRON)) w.setBlockState(ChristmasFactory.GEN_A, Blocks.CAULDRON.getDefaultState());
         if (w.getBlockState(ChristmasFactory.GEN_B).isOf(Blocks.WATER_CAULDRON)) w.setBlockState(ChristmasFactory.GEN_B, Blocks.CAULDRON.getDefaultState());
+        for (UUID id : buttonDecorations) Ents.kill(w, id);
+        buttonDecorations.clear();
+        panel = null;
+        // Keep support for buttons placed manually with command tags.
+        List<Entity> hiddenButtons = new ArrayList<>();
         for (Entity e : w.iterateEntities()) {
             for (String t : e.getCommandTags()) {
                 if(!(e instanceof InteractionEntity)) continue;
@@ -97,13 +158,16 @@ public class FactoryElevator {
                 UUID uuid = e.getUuid();
                 try {
                     int i = Integer.parseInt(t.substring(16));
-                    if (i >= 0 && i < floors.length) buttonsInside.put(i, e.getUuid());
+                    if (i == 3) { hiddenButtons.add(e); continue; }
+                    if (i < 0 || i >= floors.length) continue;
+                    buttonsInside.put(i, e.getUuid());
                 } catch (NumberFormatException ignored) {
                 }
                 Game.Obj obj = new Game.Obj(t, ItemStack.EMPTY, null, null);
                 g.objs.put(uuid, obj);
             }
         }
+        hiddenButtons.forEach(Entity::discard);
         shiftEntities(w, 6 - oldY);
         for(int x=minX;x<=maxX;x++) {
             for(int z=minZ;z<=maxZ;z++) {
@@ -112,6 +176,7 @@ public class FactoryElevator {
             }
         }
         setCabinSlabs(w, 0, false);
+        for (Floor floor : floors) setDoorsAt(w, floor.y(), false);
     }
 
     public void callElevator(ServerWorld w, int floorIndex,ServerPlayerEntity p)
@@ -125,8 +190,15 @@ public class FactoryElevator {
             return;
         }
         if (!unlockedFloors.contains(floorIndex)&&floorIndex == 3) return;
-        if (currentFloorIndex == floorIndex) return;
+        if (currentFloorIndex == floorIndex) {
+            setDoors(w, true);
+            return;
+        }
         targetY = floors[floorIndex].y;
+        playersInside.clear();
+        for (ServerPlayerEntity rider : w.getPlayers()) {
+            if (isOnPlatform(rider, 0.65)) playersInside.add(rider.getUuid());
+        }
         setDoors(w, false);
         for(int x=minX;x<=maxX;x++) {
             for(int z=minZ;z<=maxZ;z++) {
@@ -136,57 +208,56 @@ public class FactoryElevator {
         }
         setCabinSlabs(w, (int)currentY, true);
         moving = true;
+        if (panel != null) panel.updateScreen(w);
         g.notice(p, "Лифт вызван", 0);
     }
-    public void tick(ServerWorld w)
-    {
-        if (moving == false) return;
-        double prevY = currentY;
-        double deltaY;
-        if (currentY != targetY)
-        {
-            if (currentY < targetY)
-            {
-                currentY = Math.min(currentY + 0.1, targetY);
+    public void tick(ServerWorld w) {
+        if (!moving) return;
+        List<ServerPlayerEntity> riders = new ArrayList<>();
+        for (ServerPlayerEntity p : w.getPlayers()) {
+            boolean aboard = playersInside.contains(p.getUuid());
+            if (p.isSpectator() || !overPlatform(p) || p.getY() < currentY - 2
+                    || p.getY() > currentY + 2.8) {
+                playersInside.remove(p.getUuid());
+                continue;
             }
-            else if (currentY>targetY)
-            {
-                currentY = Math.max(currentY - 0.1, targetY);
+            if (!aboard && isOnPlatform(p, 0.65)) {
+                playersInside.add(p.getUuid());
+                aboard = true;
             }
-            deltaY = currentY - prevY;
-            if (Math.abs(currentY - targetY) < 0.001)
-            {
-                for(int x=minX;x<=maxX;x++) {
-                    for(int z=minZ;z<=maxZ;z++) {
-                        w.setBlockState(new BlockPos(x, (int) (currentY - 1), z), Blocks.SMOOTH_QUARTZ_SLAB.getDefaultState().with(SlabBlock.TYPE, SlabType.TOP));
-                        w.setBlockState(new BlockPos(x, (int) (currentY + 3), z), Blocks.SMOOTH_QUARTZ_SLAB.getDefaultState().with(SlabBlock.TYPE, SlabType.TOP));
-                    }
-                }
-                setCabinSlabs(w, (int)currentY, false);
-                moving = false;
-                setDoors(w,true);
-                for (int i = 0; i < floors.length; i++) {
-                    if (floors[i].y() == targetY) {
-                        currentFloorIndex = i;
-                        break;
-                    }
-                }
-                for (ServerPlayerEntity p : w.getPlayers()) {
-                    if (cabinBox().intersects(p.getBoundingBox())) {
-                        g.notice(p, "Этаж: " + floors[currentFloorIndex].name(), 1);
-                    }
-                }
-            }
-            shiftEntities(w, deltaY);
+            if (aboard) riders.add(p);
         }
-        for (ServerPlayerEntity p : w.getPlayers())
-        {
-            deltaY = currentY - prevY;
-            if (cabinBox().intersects(p.getBoundingBox()))
-            {
-                p.setPosition(p.getX(), p.getY() + deltaY, p.getZ());
+        double next = currentY < targetY ? Math.min(currentY + 0.1, targetY) : Math.max(currentY - 0.1, targetY);
+        double delta = next - currentY;
+        currentY = next;
+        if (panel != null) panel.updateScreen(w);
+        shiftEntities(w, delta);
+        for (ServerPlayerEntity p : riders) {
+            p.setVelocity(p.getVelocity().x, 0, p.getVelocity().z);
+            p.fallDistance = 0;
+            double feet = p.getY();
+            // Reconcile small client movement delays against the moving floor.
+            // Keep riders supported when a delayed client reports a position below the moving floor.
+            // Preserve their height above the floor while jumping.
+            double oldFloor = currentY - delta;
+            if (feet <= oldFloor + 0.08) feet = oldFloor;
+            p.setPosition(p.getX(), Math.max(currentY, feet + delta), p.getZ());
+            if (net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.canSend(p, com.maniac.mod.net.Net.ElevatorStep.ID)) {
+                net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(p, new com.maniac.mod.net.Net.ElevatorStep(delta, currentY));
             }
         }
+        if (Math.abs(currentY - targetY) > 0.001) return;
+        for (int x = minX; x <= maxX; x++) for (int z = minZ; z <= maxZ; z++) {
+            w.setBlockState(new BlockPos(x, (int) currentY - 1, z), Blocks.SMOOTH_QUARTZ_SLAB.getDefaultState().with(SlabBlock.TYPE, SlabType.TOP));
+            w.setBlockState(new BlockPos(x, (int) currentY + 3, z), Blocks.SMOOTH_QUARTZ_SLAB.getDefaultState().with(SlabBlock.TYPE, SlabType.TOP));
+        }
+        setCabinSlabs(w, (int) currentY, false);
+        moving = false;
+        playersInside.clear();
+        setDoors(w, true);
+        for (int i = 0; i < floors.length; i++) if (floors[i].y() == targetY) currentFloorIndex = i;
+        if (panel != null) panel.updateScreen(w);
+        for (ServerPlayerEntity p : riders) g.notice(p, "Этаж: " + floors[currentFloorIndex].name(), 1);
     }
     void shiftEntities(ServerWorld w, double deltaY)
     {
@@ -196,6 +267,10 @@ public class FactoryElevator {
                     if (e==null) continue;
                     else e.setPosition(e.getX(), e.getY() + deltaY, e.getZ());
                 }
+        for (UUID uuid : buttonDecorations) {
+            Entity e = w.getEntity(uuid);
+            if (e != null) e.setPosition(e.getX(), e.getY() + deltaY, e.getZ());
+        }
         for (UUID uuid : cabinSlabs)
         {
             Entity e = w.getEntity(uuid);
@@ -230,37 +305,54 @@ public class FactoryElevator {
         }
         return null;
     }
+    private boolean overPlatform(ServerPlayerEntity p) {
+        return isOverCabin(p.getBoundingBox());
+    }
+
+    public static boolean isOverCabin(Box b) {
+        return b.maxX > -146 && b.minX < -144 && b.maxZ > -18 && b.minZ < -14;
+    }
+
+    private boolean isOnPlatform(ServerPlayerEntity p, double tolerance) {
+        return !p.isSpectator() && overPlatform(p) && Math.abs(p.getY() - currentY) <= tolerance;
+    }
+
     Box cabinBox() {
         return new Box(bounds[0].minX(), currentY - 1, bounds[0].minZ(),
                 bounds[0].maxX() + 1, currentY + bounds[0].height(), bounds[0].maxZ() + 1);
     }
     void setDoors(ServerWorld w, boolean open) {
-        int z = bounds[0].minZ();
-        int x = bounds[0].minX() + 2;
-        for (int i = (int) currentY; i <= (int) currentY + 2; i++) {
-            if (open) {
-                w.setBlockState(new BlockPos(x, i, z + 1), Blocks.AIR.getDefaultState());
-                w.setBlockState(new BlockPos(x, i, z + 2), Blocks.AIR.getDefaultState());
-            } else {
-                BlockState s1 = Blocks.POLISHED_BLACKSTONE_WALL.getDefaultState()
-                        .with(WallBlock.NORTH_SHAPE, WallShape.NONE)
-                        .with(WallBlock.SOUTH_SHAPE, WallShape.LOW)
-                        .with(WallBlock.EAST_SHAPE, WallShape.NONE)
-                        .with(WallBlock.WEST_SHAPE, WallShape.NONE)
-                        .with(WallBlock.UP, true);
-                w.setBlockState(new BlockPos(x, i, z + 1), s1);
+        setDoorsAt(w, (int) Math.round(currentY), open);
+    }
 
-                BlockState s2 = Blocks.POLISHED_BLACKSTONE_WALL.getDefaultState()
-                        .with(WallBlock.NORTH_SHAPE, WallShape.LOW)
-                        .with(WallBlock.SOUTH_SHAPE, WallShape.NONE)
-                        .with(WallBlock.EAST_SHAPE, WallShape.NONE)
-                        .with(WallBlock.WEST_SHAPE, WallShape.NONE)
-                        .with(WallBlock.UP, true);
-                w.setBlockState(new BlockPos(x, i, z + 2), s2);
+    private void setDoorsAt(ServerWorld w, int y, boolean open) {
+        int x = bounds[0].minX() + 2;
+        int z = bounds[0].minZ();
+        for (int h = 0; h < 3; h++) {
+            for (int side = 1; side <= 2; side++) {
+                BlockPos pos = new BlockPos(x, y + h, z + side);
+                w.setBlockState(pos, open ? Blocks.AIR.getDefaultState()
+                        : Blocks.POLISHED_BLACKSTONE_WALL.getDefaultState(),
+                        Block.NOTIFY_LISTENERS | Block.FORCE_STATE);
+            }
+        }
+        if (open) return;
+        // Compute all four connections against the actual surrounding blocks.
+        for (int pass = 0; pass < 2; pass++) {
+            for (int h = 0; h < 3; h++) {
+                for (int side = 1; side <= 2; side++) {
+                    BlockPos pos = new BlockPos(x, y + h, z + side);
+                    BlockState state = w.getBlockState(pos);
+                    for (net.minecraft.util.math.Direction dir : net.minecraft.util.math.Direction.values()) {
+                        BlockPos neighbor = pos.offset(dir);
+                        state = state.getStateForNeighborUpdate(w, w, pos, dir, neighbor,
+                                w.getBlockState(neighbor), w.getRandom());
+                    }
+                    w.setBlockState(pos, state, Block.NOTIFY_LISTENERS | Block.FORCE_STATE);
+                }
             }
         }
     }
-
     public ActionResult onUseEntity(ServerPlayerEntity p, Game.Obj o)
     {
         ServerWorld w =g.world();
@@ -296,14 +388,16 @@ public class FactoryElevator {
             {
                 DisplayEntity.BlockDisplayEntity pol = EntityType.BLOCK_DISPLAY.spawn(w, new BlockPos(x, y - 1, z), SpawnReason.COMMAND);
                 if (pol != null) {
+                    pol.addCommandTag(Ents.TAG);
                     pol.setBlockState(Blocks.SMOOTH_QUARTZ_SLAB.getDefaultState().with(SlabBlock.TYPE, SlabType.TOP));
-                    pol.refreshPositionAndAngles(x + 0.5, y, z + 0.5, 0, 0);
+                    pol.refreshPositionAndAngles(x, y - 1, z, 0, 0);
                     cabinSlabs.add(pol.getUuid());
                 }
                 DisplayEntity.BlockDisplayEntity pot = EntityType.BLOCK_DISPLAY.spawn(w, new BlockPos(x, y + 3, z), SpawnReason.COMMAND);
                 if (pot != null) {
+                    pot.addCommandTag(Ents.TAG);
                     pot.setBlockState(Blocks.SMOOTH_QUARTZ_SLAB.getDefaultState().with(SlabBlock.TYPE, SlabType.TOP));
-                    pot.refreshPositionAndAngles(x + 0.5, y, z + 0.5, 0, 0);
+                    pot.refreshPositionAndAngles(x, y + 3, z, 0, 0);
                     cabinSlabs.add(pot.getUuid());
                 }
             }

@@ -30,4 +30,6 @@ public interface Location {
     void markPoliceCalled();
 
     void openRoof();
+
+    default boolean phonePowerReady() { return false; }
 }

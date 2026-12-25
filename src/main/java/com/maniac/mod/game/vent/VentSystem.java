@@ -118,12 +118,13 @@ public final class VentSystem {
 
     // ------------------------------------------------------------------ editing
 
-    public boolean add(String id, Vec3d front, float yaw) {
+    public boolean add(String id, Vec3d front, float yaw, boolean exitLocked) {
         if (blocks.containsKey(id)) return false;
         VentBlock b = new VentBlock();
         b.id = id;
         b.fx = front.x; b.fy = front.y; b.fz = front.z;
         b.yaw = yaw;
+        b.exitLocked = exitLocked;
         Vec3d back = front.add(b.direction().multiply(1.6));
         b.bx = back.x; b.by = back.y; b.bz = back.z;
         blocks.put(id, b);
@@ -167,7 +168,7 @@ public final class VentSystem {
     public List<String> describe() {
         List<String> out = new ArrayList<>();
         for (VentBlock b : blocks.values()) {
-            out.add(b.id + (b.destroyed ? " (разрушен)" : "") + " → " + (b.neighbors.isEmpty() ? "нет связей" : String.join(", ", b.neighbors)));
+            out.add(b.id + (b.exitLocked ? " (только вход)" : "") + (b.destroyed ? " (разрушен)" : "") + " → " + (b.neighbors.isEmpty() ? "нет связей" : String.join(", ", b.neighbors)));
         }
         return out;
     }
@@ -190,7 +191,7 @@ public final class VentSystem {
         e.addCommandTag(BLOCK_TAG);
         e.addCommandTag(ID_TAG + b.id);
         b.hitbox = e.getUuid();
-        Vec3d origin = Vec3d.ofCenter(BlockPos.ofFloored(b.center()));
+        Vec3d origin = Vec3d.ofCenter(BlockPos.ofFloored(b.center())).add(b.direction().multiply(-4.0 / 16.0));
         var model = Ents.display(w, origin, g.model("vent"), ModelTransformationMode.FIXED, b.yaw + MODEL_YAW_OFFSET,
                 null, new Quaternionf(), new Vector3f(1, 1, 1));
         if (model != null) b.model = model.getUuid();
@@ -254,14 +255,14 @@ public final class VentSystem {
     }
 
     void leave(ServerPlayerEntity p, Session s, VentBlock b) {
-        if (locked) {
+        if (p.getPos().distanceTo(b.back()) > EXIT_REACH) return;
+        if (locked || b.exitLocked) {
             ServerWorld w = g.world();
             Ents.playAt(w, b.center(), "minecraft:block.chain.hit", 1.2f, 0.7f);
             Ents.playAt(w, b.center(), "minecraft:block.iron_trapdoor.close", 0.8f, 0.6f);
             p.sendMessage(Text.literal("Выход закрыт").formatted(Formatting.RED, Formatting.BOLD), true);
             return;
         }
-        if (p.getPos().distanceTo(b.back()) > EXIT_REACH) return;
         exit(p, s, b.front(), b.yaw + 180f);
     }
 
@@ -361,13 +362,19 @@ public final class VentSystem {
         VentBlock best = null;
         double bestDist = Double.MAX_VALUE;
         for (VentBlock b : blocks.values()) {
-            if (b.destroyed || b.hitbox == null) continue;
+            if (b.destroyed || b.exitLocked || b.hitbox == null) continue;
             double d = p.getPos().distanceTo(b.back());
             if (d < bestDist) { bestDist = d; best = b; }
         }
-        p.sendMessage(Text.literal("Вентиляция повреждена — вы эвакуированы").formatted(Formatting.YELLOW), true);
-        if (best != null) exit(p, s, best.front(), best.yaw + 180f);
-        else exit(p, s, s.from, p.getYaw());
+        if (best != null) {
+            p.sendMessage(Text.literal("Вентиляция повреждена — вы эвакуированы").formatted(Formatting.YELLOW), true);
+            exit(p, s, best.front(), best.yaw + 180f);
+        } else if (s.entry != null && !s.entry.exitLocked) {
+            p.sendMessage(Text.literal("Вентиляция повреждена — вы эвакуированы").formatted(Formatting.YELLOW), true);
+            exit(p, s, s.from, p.getYaw());
+        } else {
+            p.sendMessage(Text.literal("Выход закрыт. Ищите другой выход из вентиляции").formatted(Formatting.YELLOW), true);
+        }
     }
 
     // ------------------------------------------------------------------ geometry

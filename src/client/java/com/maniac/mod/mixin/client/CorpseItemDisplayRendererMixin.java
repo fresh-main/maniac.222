@@ -4,6 +4,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayNetworkHandler;
 import net.minecraft.client.network.PlayerListEntry;
 import net.minecraft.client.render.RenderLayer;
+import net.minecraft.client.render.OverlayTexture;
 import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.render.entity.DisplayEntityRenderer;
@@ -73,13 +74,12 @@ public abstract class CorpseItemDisplayRendererMixin {
             float x = Float.intBitsToFloat(data[offset]);
             float y = Float.intBitsToFloat(data[offset + 1]);
             float z = Float.intBitsToFloat(data[offset + 2]);
-            int color = data[offset + 3];
             float u = (Float.intBitsToFloat(data[offset + 4]) - minU) / (maxU - minU);
             float v = (Float.intBitsToFloat(data[offset + 5]) - minV) / (maxV - minV);
             int vertexLight = data[offset + 6];
             target.vertex(matrices.peek(), x, y, z)
-                    .color(color >> 16 & 255, color >> 8 & 255, color & 255, color >>> 24)
-                    .texture(u, v).overlay(0)
+                    .color(255, 255, 255, 255)
+                    .texture(u, v).overlay(OverlayTexture.DEFAULT_UV)
                     .light(vertexLight == 0 ? light : vertexLight)
                     .normal(matrices.peek(), face.getOffsetX(), face.getOffsetY(), face.getOffsetZ());
         }

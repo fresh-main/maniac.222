@@ -34,6 +34,11 @@ public final class Camp {
 
     public static final Box ESCAPE_TRUCK = new Box(-45, 8, -40, -44, 12, -37);
     public static final Box ESCAPE_ROOF = new Box(-34, 27, -58, -27, 29, -55);
+    // Впишите нижний блок двери на крышу вместо null.
+    public static final BlockPos HELICOPTER_ROOF_DOOR = null;
+    // Зона посадки и точка полиции (x, y, z, yaw).
+    public static final Box HELICOPTER_ESCAPE_ZONE = ESCAPE_ROOF;
+    public static final double[] HELICOPTER_POLICE_SPAWN = POLICE_SPAWN;
     public static final Box ESCAPE_KPP = new Box(-53, 7, -190, -52, 10, -186);
     public static final Box MAP = new Box(-80, -10, -210, 70, 80, -30);
 

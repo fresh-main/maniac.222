@@ -51,7 +51,13 @@ public class ChristmasFactoryItems {
         };
     }
     public void generate(ServerWorld w) {
+        if (g.cfg.escapeHelicopter) spread(w, List.of(
+                List.of(new BlockPos(-170, 10, 3)), List.of(new BlockPos(-166, 10, 3)),
+                List.of(new BlockPos(-140, 10, -12)), List.of(new BlockPos(-142, 10, -10))), Items.tape());
         spread(w, ChristmasFactory.SCREWDRIVER_SPOTS.stream().map(List::of).toList(), Items.screwdriver());
+        var keys = ChristmasFactory.locks().stream().map(ChristmasFactory.Lock::key).distinct()
+                .map(Items::key).toArray(ItemStack[]::new);
+        spread(w, ChristmasFactory.KEY_SPOTS.stream().map(List::of).toList(), keys);
     }
 }
 

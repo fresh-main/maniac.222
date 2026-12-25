@@ -2,8 +2,8 @@
 	"format_version": "26.3",
 	"credit": "Made with Blockbench",
 	"textures": {
-		"1": "block/med_box",
-		"particle": "block/med_box"
+		"1": "item/med_box",
+		"particle": "item/med_box"
 	},
 	"elements": [
 		{

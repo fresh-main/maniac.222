@@ -48,6 +48,6 @@ public final class Lobby {
     }
 
     public void syncConfig(ServerPlayerEntity p) {
-        ServerPlayNetworking.send(p, new Net.ConfigSync(g.cfg.serialize() + ";running=" + g.running(), p.hasPermissionLevel(2)));
+        ServerPlayNetworking.send(p, new Net.ConfigSync(g.cfg.serialize() + ";" + GameConfig.presetTable() + ";running=" + g.running(), p.hasPermissionLevel(2)));
     }
 }

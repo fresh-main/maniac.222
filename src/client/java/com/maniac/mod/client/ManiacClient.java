@@ -16,18 +16,51 @@ import net.minecraft.client.util.InputUtil;
 import org.lwjgl.glfw.GLFW;
 
 public class ManiacClient implements ClientModInitializer {
-    static KeyBinding camPrev, camNext, settings, crawl;
+    static KeyBinding settings, crawl;
     static boolean crawling;
+    static boolean forkCharging;
 
     @Override
     public void onInitializeClient() {
+        net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry.register(
+                com.maniac.mod.block.ModBlocks.COMPOSITE_MODEL_2_ENTITY,
+                context -> new com.maniac.mod.client.render.CompositeModel2Renderer());
+        net.fabricmc.fabric.api.client.rendering.v1.BuiltinItemRendererRegistry.INSTANCE.register(
+                com.maniac.mod.block.ModBlocks.COMPOSITE_MODEL_2_ITEM,
+                (net.fabricmc.fabric.api.client.rendering.v1.BuiltinItemRendererRegistry.DynamicItemRenderer)
+                        com.maniac.mod.client.render.CompositeModel2Renderer::renderItem);
+        net.fabricmc.fabric.api.client.rendering.v1.BuiltinItemRendererRegistry.INSTANCE.register(
+                com.maniac.mod.block.ModBlocks.COMPOSITE_MODEL_ITEM,
+                (net.fabricmc.fabric.api.client.rendering.v1.BuiltinItemRendererRegistry.DynamicItemRenderer)
+                        com.maniac.mod.client.render.CompositeModelRenderer::renderItem);
+        net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry.register(
+                com.maniac.mod.block.ModBlocks.COMPOSITE_MODEL_ENTITY,
+                context -> new com.maniac.mod.client.render.CompositeModelRenderer());
+        net.fabricmc.fabric.api.resource.ResourceManagerHelper.get(net.minecraft.resource.ResourceType.CLIENT_RESOURCES)
+                .registerReloadListener(new net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener() {
+                    @Override public net.minecraft.util.Identifier getFabricId() {
+                        return net.minecraft.util.Identifier.of("maniac", "composite_model_cache");
+                    }
+                    @Override public void reload(net.minecraft.resource.ResourceManager manager) {
+                        net.minecraft.client.MinecraftClient.getInstance().execute(() -> {
+                            com.maniac.mod.client.render.CompositeModelRenderer.clear();
+                            com.maniac.mod.client.render.CompositeModel2Renderer.clear();
+                        });
+                    }
+                });
+        StaticBlockDisplays.register();
         String cat = "key.categories.maniac";
-        camPrev = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.maniac.cam_prev", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_LEFT_BRACKET, cat));
-        camNext = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.maniac.cam_next", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_BRACKET, cat));
         settings = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.maniac.settings", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_F7, cat));
         crawl = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.maniac.crawl", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_C, cat));
 
-        ClientPlayNetworking.registerGlobalReceiver(Net.Hud.ID, (p, ctx) -> HudState.hud = p);
+        ClientPlayNetworking.registerGlobalReceiver(Net.Hud.ID, (p, ctx) -> HudState.onHud(p));
+        ClientPlayNetworking.registerGlobalReceiver(Net.LobbyInfo.ID, (p, ctx) -> { HudState.lobby = p; HudState.lobbyAt = System.currentTimeMillis(); });
+        ClientPlayNetworking.registerGlobalReceiver(Net.CameraView.ID, (p, ctx) ->
+                net.minecraft.client.MinecraftClient.getInstance().execute(() -> CameraControls.view(p)));
+        ClientPlayNetworking.registerGlobalReceiver(Net.SocialQr.ID, (p, ctx) -> {
+            var mc = net.minecraft.client.MinecraftClient.getInstance();
+            mc.execute(() -> SocialQrHud.show(p.link()));
+        });
         ClientPlayNetworking.registerGlobalReceiver(Net.Notice.ID, (p, ctx) -> Toasts.push(p.text(), p.style()));
         ClientPlayNetworking.registerGlobalReceiver(Net.Coins.ID, (p, ctx) -> {
             if (HudState.coins < 0) HudState.shownCoins = p.coins();
@@ -39,6 +72,10 @@ public class ManiacClient implements ClientModInitializer {
             var mc = net.minecraft.client.MinecraftClient.getInstance();
             mc.execute(() -> { if (p.open()) mc.setScreen(new FactoryTerminalScreen()); });
         });
+        ClientPlayNetworking.registerGlobalReceiver(Net.ElevatorStep.ID, (step, ctx) -> {
+            var mc = net.minecraft.client.MinecraftClient.getInstance();
+            mc.execute(() -> ElevatorSupport.step(step));
+        });
         ClientPlayNetworking.registerGlobalReceiver(Net.Stats.ID,(p,ctx)->net.minecraft.client.MinecraftClient.getInstance().execute(()->net.minecraft.client.MinecraftClient.getInstance().setScreen(new StatsScreen(p))));
 
         // CrawlSync — из HEAD
@@ -49,18 +86,30 @@ public class ManiacClient implements ClientModInitializer {
 
         // DISCONNECT — объединяем обе версии
         ClientPlayConnectionEvents.DISCONNECT.register((h, c) -> {
-            HudState.hud = null;
-            HudState.coins = -1;
+            ElevatorSupport.clear();
+            CameraControls.view(new Net.CameraView(false, 0, 0));
+            SocialQrHud.clear();
+            HudState.reset();
             Crawl.CLIENT.clear();
             crawling = false;
+            forkCharging = false;
         });
 
         HudRenderCallback.EVENT.register(HudRenderer::render);
+        HudRenderCallback.EVENT.register(SocialQrHud::render);
 
         UseBlockCallback.EVENT.register((p, w, hand, hit) ->
                 w.isClient && HudState.inMatch() && w.getBlockState(hit.getBlockPos()).getBlock() instanceof DoorBlock ? ActionResult.SUCCESS : ActionResult.PASS);
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
+            ElevatorSupport.tick();
             if (mc.player == null) return;
+            boolean forkHeld = com.maniac.mod.game.Items.mid(mc.player.getMainHandStack()).equals("factory_fork");
+            boolean charge = HudState.inMatch() && mc.currentScreen == null && forkHeld && mc.options.useKey.isPressed();
+            if (charge != forkCharging) {
+                if (charge) send("factory_fork_charge", "");
+                else if (forkHeld && mc.currentScreen == null) send("factory_fork_release", "");
+                forkCharging = charge;
+            }
             if(mc.currentScreen instanceof StatsScreen stats&&stats.shouldCloseForNextRound())mc.setScreen(null);
             if (mc.currentScreen instanceof FactoryTerminalScreen && !HudState.inMatch()) mc.setScreen(null);
             boolean wantCrawl = mc.currentScreen == null && crawl.isPressed();
@@ -70,8 +119,7 @@ public class ManiacClient implements ClientModInitializer {
                 else Crawl.CLIENT.remove(mc.player.getUuid());
                 if (ClientPlayNetworking.canSend(Net.CrawlKey.ID)) ClientPlayNetworking.send(new Net.CrawlKey(wantCrawl));
             }
-            while (camPrev.wasPressed()) send("cam", "prev");
-            while (camNext.wasPressed()) send("cam", "next");
+            CameraControls.tick(mc);
             while (settings.wasPressed()) { send("config", ""); mc.setScreen(new ConfigScreen()); }
             if (HudState.inMatch() && HudState.flag(1)) mc.player.setSprinting(false);
         });

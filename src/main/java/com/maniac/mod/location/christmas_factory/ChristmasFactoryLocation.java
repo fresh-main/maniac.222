@@ -1,6 +1,7 @@
 package com.maniac.mod.location.christmas_factory;
 
 import com.maniac.mod.game.Game;
+import com.maniac.mod.game.Items;
 import com.maniac.mod.location.Location;
 import com.maniac.mod.location.camp.Camp;
 import com.maniac.mod.location.camp.CampEscapes;
@@ -8,6 +9,7 @@ import com.maniac.mod.location.camp.CampItems;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.DoorBlock;
 import net.minecraft.block.enums.DoubleBlockHalf;
+import net.minecraft.nbt.NbtCompound;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.ActionResult;
@@ -26,18 +28,26 @@ public class ChristmasFactoryLocation implements Location {
     final List<ChristmasFactory.Lock> locks = new ArrayList<>();
     final Map<BlockPos, Integer> maniacDoors = new HashMap<>();
     final FactoryElevator elevator;
+    final FactoryBlower blower;
+    final FactoryLiftModel liftModel;
+    private boolean policeCalled;
     public ChristmasFactoryLocation(Game g) {
         this.g = g;
         this.items = new ChristmasFactoryItems(g);
         this.escapes = new ChristmasFactoryEscapes(g);
         this.elevator = new FactoryElevator(g);
+        this.blower = new FactoryBlower(g);
+        this.liftModel = new FactoryLiftModel(g);
     }
 
     @Override
     public void reset(ServerWorld w) {
+        policeCalled = false;
         locks.clear(); locks.addAll(ChristmasFactory.locks());
         maniacDoors.clear();
         escapes.reset(w);
+        blower.reset(w);
+        liftModel.reset(w);
         elevator.reset(w);
         for (ChristmasFactory.Lock l : locks) for (BlockPos p : l.doors()) closeDoor(w, p);
         for (int[] d : ChristmasFactory.PLAIN_DOORS) closeDoor(w, new BlockPos(d[0], d[1], d[2]));
@@ -51,11 +61,18 @@ public class ChristmasFactoryLocation implements Location {
     @Override
     public void spawnEscapes(ServerWorld w) {
         escapes.spawn(w);
+        blower.spawn(w);
+        liftModel.spawn(w);
+        elevator.spawnButtons(w);
     }
 
     @Override
     public ActionResult onUseEntity(ServerPlayerEntity p, Game.PState s, Game.Obj o) {
-        ActionResult r = elevator.onUseEntity(p, o);
+        ActionResult r = liftModel.use(p, s, o);
+        if (r != null) return r;
+        r = blower.use(p, o);
+        if (r != null) return r;
+        r = elevator.onUseEntity(p, o);
         if (r != null) return r;
         r = escapes.onUseEntity(p, s, o);
         if (r != null) return r;
@@ -67,7 +84,44 @@ public class ChristmasFactoryLocation implements Location {
         if (r != null) return r;
         r = elevator.onUseBlock(p, pos, s);
         if (r != null) return r;
-        return null;
+        ServerWorld w = g.world();
+        BlockState state = w.getBlockState(pos);
+        if (!(state.getBlock() instanceof DoorBlock door)) return null;
+        BlockPos lower = state.get(DoorBlock.HALF) == DoubleBlockHalf.UPPER ? pos.down() : pos;
+        ChristmasFactory.Lock lock = locks.stream().filter(l -> l.doors().stream()
+                .anyMatch(d -> d.equals(lower) || d.equals(lower.up()) || d.equals(lower.down())))
+                .findFirst().orElse(null);
+        if (lock == null) return null;
+        if (s.role == Game.Role.MANIAC) {
+            BlockState bottom = w.getBlockState(lower);
+            if (!maniacDoors.containsKey(lower)) {
+                door.setOpen(p, w, bottom, lower, true);
+                maniacDoors.put(lower, 40);
+            }
+            return ActionResult.SUCCESS;
+        }
+        var held = g.held(p);
+        NbtCompound data = Items.data(held);
+        if (Items.mid(held).equals("key") && data.getString("key").equals(lock.key())) {
+            locks.remove(lock);
+            for (BlockPos d : lock.doors()) {
+                maniacDoors.remove(d);
+                maniacDoors.remove(d.down());
+            }
+            int uses = data.getInt("uses") - 1;
+            if (uses <= 0) g.consumeHeld(p);
+            else { data.putInt("uses", uses); Items.setData(held, data); }
+            door.setOpen(p, w, w.getBlockState(lower), lower, true);
+            g.notice(p, "Дверь отперта", 1);
+            return ActionResult.SUCCESS;
+        }
+        var key = Items.KEYS.get(lock.key());
+        g.notice(p, "Заперто — нужен ключ от " + (key == null ? lock.key() : key.label()), 3);
+        return ActionResult.FAIL;
+    }
+
+    public void unlockSecret() {
+        elevator.unlockSecret(g.world());
     }
 
     public void submitCode(ServerPlayerEntity p, String code) {
@@ -76,10 +130,25 @@ public class ChristmasFactoryLocation implements Location {
 
     public void onHoldComplete(ServerPlayerEntity p, String key) {
         escapes.onHoldComplete(p, key);
+        liftModel.onHoldComplete(p, key);
+    }
+
+    public void forkAction(ServerPlayerEntity p, boolean charging) {
+        blower.forkAction(p, charging);
     }
 
     public void tick(ServerWorld w) {
         elevator.tick(w);
+        blower.tick(w);
+        var it = maniacDoors.entrySet().iterator();
+        while (it.hasNext()) {
+            var entry = it.next();
+            com.maniac.mod.game.LockedDoorGuard.tick(g, w, entry.getKey());
+            if (entry.getValue() <= 1) {
+                closeDoor(w, entry.getKey());
+                it.remove();
+            } else entry.setValue(entry.getValue() - 1);
+        }
     }
 
     public String escapeAt(Box box, boolean policeArrived) {
@@ -87,12 +156,15 @@ public class ChristmasFactoryLocation implements Location {
     }
 
     public boolean policeCalled() {
-        return false;
+        return policeCalled;
     }
 
     public void markPoliceCalled() {
-
+        policeCalled = true;
     }
+
+    @Override
+    public boolean phonePowerReady() { return escapes.phonePowerReady(); }
 
     public void openRoof() {
 

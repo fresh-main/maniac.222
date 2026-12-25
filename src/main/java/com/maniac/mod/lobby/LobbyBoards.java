@@ -83,6 +83,7 @@ public final class LobbyBoards {
     }
 
     final Game g;
+    private final java.util.Set<DisplayEntity.TextDisplayEntity> boards = new java.util.HashSet<>();
 
     public LobbyBoards(Game g) {
         this.g = g;
@@ -260,17 +261,26 @@ public final class LobbyBoards {
         return null;
     }
 
-    /** Rewrites the values shown on the boards from the current config. */
+    public void onEntityLoad(Entity e) {
+        if (!(e instanceof DisplayEntity.TextDisplayEntity d)) return;
+        for (String tag : d.getCommandTags()) {
+            Text text = displayText(tag);
+            if (text != null) {
+                boards.add(d);
+                d.setText(text);
+                return;
+            }
+        }
+    }
+
+    public void onEntityUnload(Entity e) { boards.remove(e); }
+
+    /** Update only loaded setting boards, even on maps with thousands of displays. */
     public void refresh() {
-        ServerWorld w = g.world();
-        for (Entity e : w.iterateEntities()) {
-            if (!(e instanceof DisplayEntity.TextDisplayEntity d)) continue;
-            for (String t : e.getCommandTags()) {
-                Text text = displayText(t);
-                if (text != null) {
-                    d.setText(text);
-                    break;
-                }
+        for (var d : boards) {
+            for (String tag : d.getCommandTags()) {
+                Text text = displayText(tag);
+                if (text != null) { d.setText(text); break; }
             }
         }
     }

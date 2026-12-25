@@ -229,4 +229,65 @@ final class UiKit {
     static String secs(int ticks) {
         return (Math.max(0, ticks) + 19) / 20 + "с";
     }
+
+    /** Segments 3 wide with a 2 px gap; returns {x of the first segment, segment count}. */
+    static int[] segBar5(DrawContext ctx, int x, int y, int w, int h, float f, int color) {
+        int n = Math.max(1, (w + 2) / 5);
+        float cf = MathHelper.clamp(f, 0, 1);
+        int lit = cf <= 0 ? 0 : Math.max(1, Math.round(cf * n));
+        int x0 = x + (w - (n * 5 - 2)) / 2;
+        for (int i = 0; i < n; i++) {
+            int sx = x0 + i * 5;
+            boolean on = i < lit;
+            ctx.fill(sx, y, sx + 3, y + h, on ? color : CELL);
+            if (on) ctx.fill(sx, y, sx + 3, y + 1, 0x50FFFFFF);
+        }
+        return new int[]{x0, n};
+    }
+
+    /**
+     * Hold-progress dial: dark disc, an aliased arc in the action colour, the action icon in the centre and the percent
+     * under it (label may be null for a small dial: then only the icon is drawn). The box is (2R+3) square around (cx, cy).
+     */
+    static void dial(DrawContext ctx, TextRenderer tr, int cx, int cy, int radius, int thick, float p, int color, String[] icon, String label) {
+        double inner = radius - thick;
+        for (int yy = cy - radius - 1; yy <= cy + radius + 1; yy++) {
+            int runStart = 0, runColor = 0;
+            for (int xx = cx - radius - 1; xx <= cx + radius + 2; xx++) {
+                int col = 0;
+                if (xx <= cx + radius + 1) {
+                    double dx = xx - cx, dy = yy - cy, d = Math.sqrt(dx * dx + dy * dy);
+                    if (d <= radius + 1) {
+                        if (d > radius) col = 0xFF000000;
+                        else if (d < inner) col = 0xFF16161A;
+                        else {
+                            double ang = Math.atan2(dx, -dy);
+                            if (ang < 0) ang += Math.PI * 2;
+                            col = ang / (Math.PI * 2) <= p ? color : 0xFF2A2A30;
+                        }
+                    }
+                }
+                if (col != runColor) {
+                    if (runColor != 0) ctx.fill(runStart, yy, xx, yy + 1, runColor);
+                    runStart = xx;
+                    runColor = col;
+                }
+            }
+        }
+        int iw = Icons.w(icon), ih = Icons.h(icon);
+        icon(ctx, icon, cx - iw / 2, label != null ? cy - 9 : cy - ih / 2, color);
+        if (label != null) ctx.drawText(tr, label, cx - (tr.getWidth(label) - 1) / 2, cy, TEXT, false);
+    }
+
+    /** 3x3 bolt head: highlight top-left, dark slot in the middle, shadow bottom-right. */
+    static void bolt(DrawContext ctx, int x, int y, int tone) {
+        ctx.fill(x, y, x + 3, y + 3, mul(tone, 0.8f));
+        ctx.fill(x, y, x + 1, y + 1, mix(tone, 0xFFFFFFFF, 0.6f));
+        ctx.fill(x + 1, y, x + 2, y + 1, tone);
+        ctx.fill(x, y + 1, x + 1, y + 2, tone);
+        ctx.fill(x + 1, y + 1, x + 2, y + 2, mul(tone, 0.35f));
+        ctx.fill(x + 2, y + 2, x + 3, y + 3, mul(tone, 0.45f));
+        ctx.fill(x + 2, y + 1, x + 3, y + 2, mul(tone, 0.6f));
+        ctx.fill(x + 1, y + 2, x + 2, y + 3, mul(tone, 0.6f));
+    }
 }

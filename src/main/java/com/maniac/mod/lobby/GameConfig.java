@@ -26,20 +26,40 @@ public class GameConfig {
     public boolean stamina = true;
     public boolean gameTimer = false;
     public boolean cameras = true;
+    public java.util.Map<String, String> cameraSpawns = new java.util.LinkedHashMap<>();
     public boolean blackout = true;
     public boolean traps = true;
     public boolean infection = false;
     public boolean escapeTruck = true;
     public boolean escapeBoat = true;
     public boolean escapeRadio = true;
+    public boolean escapeHelicopter = true;
     public boolean escapeCheckpoint = true;
     public boolean newYear = true;
     public String rubilnik = "";
+    public java.util.Map<String, String> rubilniki = new java.util.LinkedHashMap<>();
     public String coalPile = "";
     public String shopItems = "";
     public String shopUpgrades = "";
     public String leverVents = "";
     public String leverCold = "";
+    public String factoryBlower = "";
+    public java.util.Map<String, String> factoryBlowers = new java.util.LinkedHashMap<>();
+    public java.util.Map<String, String> factoryElevatorButtons = new java.util.LinkedHashMap<>();
+    public String factoryElevatorPanel = "";
+    public String factoryLift = "";
+    // Position of the existing phone_display entity, including its yaw.
+    public String phoneAnchor = "-166.5,11.5,13.5,0";
+    public java.util.Map<String, java.util.Map<String, String>> phoneSpawns = defaultPhoneSpawns();
+    private static java.util.Map<String, java.util.Map<String, String>> defaultPhoneSpawns() {
+        var locations = new java.util.LinkedHashMap<String, java.util.Map<String, String>>();
+        var factory = new java.util.LinkedHashMap<String, String>();
+        factory.put("factory_1", "-130,11.5,22,180");
+        factory.put("factory_2", "-132,11.5,25,90");
+        factory.put("factory_3", "-167,11.5,13,0");
+        locations.put("christmas_factory", factory);
+        return locations;
+    }
     public String location = "camp";
     public int maxPolicemen = 3;
     public boolean safeZones = true;
@@ -58,22 +78,40 @@ public class GameConfig {
             java.util.Map.entry("gameMinutes", new int[]{15, 30}), java.util.Map.entry("bearTrapCooldown", new int[]{30, 180}), java.util.Map.entry("wireTrapCooldown", new int[]{30, 180}), java.util.Map.entry("capacity", new int[]{1, 20}),
             java.util.Map.entry("survivorStamina", new int[]{100, 2000}), java.util.Map.entry("survivorStaminaJump", new int[]{0, 100}),
             java.util.Map.entry("survivorStaminaSprint", new int[]{0, 50}), java.util.Map.entry("maniacStaminaMax", new int[]{100, 2000}),
-            java.util.Map.entry("maniacStaminaJump", new int[]{0, 100}), java.util.Map.entry("maniacStaminaSprint", new int[]{0, 50}));
+            java.util.Map.entry("maniacStaminaJump", new int[]{0, 100}), java.util.Map.entry("maniacStaminaSprint", new int[]{0, 50}),
+            java.util.Map.entry("minPlayers", new int[]{2, 10}), java.util.Map.entry("stunSeconds", new int[]{1, 30}),
+            java.util.Map.entry("maniacMaxHp", new int[]{2, 12}), java.util.Map.entry("maxMedkits", new int[]{0, 32}),
+            java.util.Map.entry("maxPillsUse", new int[]{0, 8}));
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-    private static Path path() { return FabricLoader.getInstance().getConfigDir().resolve("maniac.json"); }
+    private transient Path worldFile;
+    private static Path legacyPath() { return FabricLoader.getInstance().getConfigDir().resolve("maniac.json"); }
 
-    public static GameConfig load() {
+    public static GameConfig load(Path worldRoot) {
+        Path path = worldRoot.resolve("data").resolve("maniac.json");
         try {
-            if (Files.exists(path())) { GameConfig c=GSON.fromJson(Files.readString(path()), GameConfig.class); if(c==null)c=new GameConfig(); c.gameMinutes=Math.max(15,Math.min(30,c.gameMinutes)); return c; }
-        } catch (Exception ignored) {}
+            Path source = Files.exists(path) ? path : legacyPath();
+            if (Files.exists(source)) {
+                GameConfig c = GSON.fromJson(Files.readString(source), GameConfig.class);
+                if (c == null) c = new GameConfig();
+                c.worldFile = path;
+                c.gameMinutes = Math.max(15, Math.min(30, c.gameMinutes));
+                if (!Files.exists(path)) c.save();
+                return c;
+            }
+        } catch (Exception e) { throw new IllegalStateException("Cannot load world config " + path, e); }
         GameConfig c = new GameConfig();
+        c.worldFile = path;
         c.save();
         return c;
     }
 
     public void save() {
-        try { Files.writeString(path(), GSON.toJson(this)); } catch (Exception ignored) {}
+        if (worldFile == null) return;
+        try {
+            Files.createDirectories(worldFile.getParent());
+            Files.writeString(worldFile, GSON.toJson(this));
+        } catch (Exception e) { throw new IllegalStateException("Cannot save world config " + worldFile, e); }
     }
 
     public void preset(String name) {
@@ -89,6 +127,17 @@ public class GameConfig {
         switch (name){
 
         }
+    }
+
+    /** "preset.easy=hp,medkits;..." so the settings screen shows the real values of every preset. */
+    public static String presetTable() {
+        StringJoiner j = new StringJoiner(";");
+        for (String n : new String[]{"easy", "normal", "hard", "extreme"}) {
+            GameConfig c = new GameConfig();
+            c.preset(n);
+            j.add("preset." + n + "=" + c.playerMaxHp + "," + c.medkitsPerPlayer);
+        }
+        return j.toString();
     }
 
     public String serialize() {

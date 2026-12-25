@@ -1,5 +1,11 @@
 {
   "mappings": {
+    "com/maniac/mod/mixin/BlockStateLightMixin": {
+      "getLuminance": "Lnet/minecraft/class_4970$class_4971;method_26213()I"
+    },
+    "com/maniac/mod/mixin/BulbBlockMixin": {
+      "update": "Lnet/minecraft/class_8922;method_55373(Lnet/minecraft/class_2680;Lnet/minecraft/class_3218;Lnet/minecraft/class_2338;)V"
+    },
     "com/maniac/mod/mixin/ItemStackMixin": {
       "finishUsing": "Lnet/minecraft/class_1799;method_7910(Lnet/minecraft/class_1937;Lnet/minecraft/class_1309;)Lnet/minecraft/class_1799;"
     },
@@ -8,10 +14,19 @@
     },
     "com/maniac/mod/mixin/ServerPlayNetworkHandlerMixin": {
       "onPlayerAction": "Lnet/minecraft/class_3244;method_12066(Lnet/minecraft/class_2846;)V"
+    },
+    "com/maniac/mod/mixin/WorldChunkLightMixin": {
+      "setBlockState": "Lnet/minecraft/class_2818;method_12010(Lnet/minecraft/class_2338;Lnet/minecraft/class_2680;Z)Lnet/minecraft/class_2680;"
     }
   },
   "data": {
     "named:intermediary": {
+      "com/maniac/mod/mixin/BlockStateLightMixin": {
+        "getLuminance": "Lnet/minecraft/class_4970$class_4971;method_26213()I"
+      },
+      "com/maniac/mod/mixin/BulbBlockMixin": {
+        "update": "Lnet/minecraft/class_8922;method_55373(Lnet/minecraft/class_2680;Lnet/minecraft/class_3218;Lnet/minecraft/class_2338;)V"
+      },
       "com/maniac/mod/mixin/ItemStackMixin": {
         "finishUsing": "Lnet/minecraft/class_1799;method_7910(Lnet/minecraft/class_1937;Lnet/minecraft/class_1309;)Lnet/minecraft/class_1799;"
       },
@@ -20,6 +35,9 @@
       },
       "com/maniac/mod/mixin/ServerPlayNetworkHandlerMixin": {
         "onPlayerAction": "Lnet/minecraft/class_3244;method_12066(Lnet/minecraft/class_2846;)V"
+      },
+      "com/maniac/mod/mixin/WorldChunkLightMixin": {
+        "setBlockState": "Lnet/minecraft/class_2818;method_12010(Lnet/minecraft/class_2338;Lnet/minecraft/class_2680;Z)Lnet/minecraft/class_2680;"
       }
     }
   }

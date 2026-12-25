@@ -27,6 +27,7 @@ public final class CampItems {
     }
 
     public void generate(ServerWorld w) {
+        boolean radio = g.cfg.escapeRadio && !g.cfg.escapeHelicopter;
         int peaceful = g.withRole(Role.PEACEFUL).size();
         spread(w, CampItemSpots.GUARD_KEY, Items.key("guard"));
         spread(w, CampItemSpots.ELECTRIC_KEY, Items.key("electric"));
@@ -45,11 +46,12 @@ public final class CampItems {
         spread(w, CampItemSpots.COUNSELOR_KEYS, Items.key("counselor"), Items.key("counselor"), Items.key("counselor"),
                 Items.key("counselor"), Items.key("counselor"));
         spread(w, CampItemSpots.TOWER_KEY, Items.key("tower"));
-        if (g.cfg.escapeRadio) spread(w, CampItemSpots.BATTERY_A, Items.battery());
+        if (radio) spread(w, CampItemSpots.BATTERY_A, Items.battery());
+        if (g.cfg.escapeHelicopter) spread(w, CampItemSpots.BATTERY_A, Items.tape());
         spread(w, CampItemSpots.EXIT_KEYS, Items.key("exit"), Items.key("boat"));
         pickup(w, CampItemSpots.DIRECTOR_KEY, Items.key("director"));
-        spread(w, CampItemSpots.COUNSELOR_ROOMS, g.cfg.escapeRadio ? Items.battery() : Items.pills(), Items.key("medpoint"));
-        spread(w, CampItemSpots.MAIN_BUILDING, g.cfg.escapeRadio ? Items.battery() : Items.pills(), Items.key("electric"));
+        spread(w, CampItemSpots.COUNSELOR_ROOMS, radio ? Items.battery() : Items.pills(), Items.key("medpoint"));
+        spread(w, CampItemSpots.MAIN_BUILDING, radio ? Items.battery() : Items.pills(), Items.key("electric"));
         if (g.cfg.escapeBoat) spread(w, CampItemSpots.MOTOR_PARTS, Items.motorPart("body"), Items.motorPart("part_1"),
                 Items.motorPart("part_2"), Items.motorPart("part_3"));
     }

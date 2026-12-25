@@ -114,18 +114,7 @@ public final class CampLocation implements Location {
         while (it.hasNext()) {
             Map.Entry<BlockPos, Integer> e = it.next();
             BlockPos lower = e.getKey();
-            Box zone = new Box(lower).expand(0.15, 0, 0.15).stretch(0, 1, 0);
-            Vec3d center = Vec3d.ofBottomCenter(lower);
-            for (ServerPlayerEntity p : g.online()) {
-                Role r = g.role(p);
-                if ((r != Role.PEACEFUL && r != Role.POLICE) || p.isSpectator() || !p.getBoundingBox().intersects(zone)) continue;
-                Vec3d away = new Vec3d(p.getX() - center.x, 0, p.getZ() - center.z);
-                if (away.lengthSquared() < 1.0E-4) away = p.getRotationVector().multiply(-1, 0, -1);
-                away = away.normalize();
-                p.setVelocity(away.x * 0.6, 0.25, away.z * 0.6);
-                p.velocityModified = true;
-                g.notice(p, "Дверь заперта", 3);
-            }
+            com.maniac.mod.game.LockedDoorGuard.tick(g, w, lower);
             int left = e.getValue() - 1;
             if (left <= 0) {
                 closeDoor(w, lower);
@@ -157,7 +146,7 @@ public final class CampLocation implements Location {
 
     @Override
     public String escapeAt(Box box, boolean policeArrived) {
-        return escapes.escapeAt(box, policeArrived);
+        return escapes.escapeAt(box, policeArrived && !g.cfg.escapeHelicopter);
     }
 
     @Override
@@ -174,4 +163,7 @@ public final class CampLocation implements Location {
     public void openRoof() {
         locks.removeIf(l -> l.key().equals("roof"));
     }
+
+    @Override
+    public boolean phonePowerReady() { return escapes.panelFixed && !g.isBlackout(); }
 }

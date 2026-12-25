@@ -7,32 +7,44 @@ import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.text.Text;
 import org.lwjgl.glfw.GLFW;
 
-/** Factory director's computer. The code is verified by the server. */
+/** Director's terminal with keyboard entry and an on-screen keypad. */
 public final class FactoryTerminalScreen extends Screen {
     private TextFieldWidget input;
     private ButtonWidget confirm;
     private int x, y, w, h;
 
-    public FactoryTerminalScreen() {
-        super(Text.literal("Компьютер директора"));
-    }
+    public FactoryTerminalScreen() { super(Text.literal("Компьютер директора")); }
 
     @Override protected void init() {
-        w = Math.min(350, width - 16);
-        h = Math.min(210, height - 12);
+        w = Math.min(290, width - 12);
+        h = Math.min(238, height - 8);
         x = (width - w) / 2;
         y = (height - h) / 2;
-        int fieldW = Math.min(150, w - 40);
-        input = new TextFieldWidget(textRenderer, (width - fieldW) / 2, y + h / 2 - 4,
-                fieldW, 22, Text.literal("Код разрешения"));
+        int top = y + 40, keyH = Math.max(12, Math.min(23, (h - 94) / 4));
+        int keyW = Math.min(46, (w - 36) / 3), left = width / 2 - (3 * keyW + 8) / 2;
+        input = new TextFieldWidget(textRenderer, left, top, 3 * keyW + 8, 20, Text.literal("Код"));
         input.setMaxLength(5);
         input.setTextPredicate(s -> s.matches("[0-9]{0,5}"));
         input.setChangedListener(s -> { if (confirm != null) confirm.active = s.length() == 5; });
         addDrawableChild(input);
-        confirm = addDrawableChild(ButtonWidget.builder(Text.literal("Подтвердить"), b -> submit())
-                .dimensions((width - fieldW) / 2, y + h / 2 + 26, fieldW, 20).build());
+        for (int i = 0; i < 9; i++) {
+            String digit = Integer.toString(i + 1);
+            addDrawableChild(ButtonWidget.builder(Text.literal(digit), b -> append(digit))
+                    .dimensions(left + (i % 3) * (keyW + 4), top + 25 + (i / 3) * (keyH + 3), keyW, keyH).build());
+        }
+        int last = top + 25 + 3 * (keyH + 3);
+        addDrawableChild(ButtonWidget.builder(Text.literal("C"), b -> input.setText(""))
+                .dimensions(left, last, keyW, keyH).build());
+        addDrawableChild(ButtonWidget.builder(Text.literal("0"), b -> append("0"))
+                .dimensions(left + keyW + 4, last, keyW, keyH).build());
+        confirm = addDrawableChild(ButtonWidget.builder(Text.literal("OK"), b -> submit())
+                .dimensions(left + 2 * (keyW + 4), last, keyW, keyH).build());
         confirm.active = false;
         setInitialFocus(input);
+    }
+
+    private void append(String digit) {
+        if (input.getText().length() < 5) input.setText(input.getText() + digit);
     }
 
     private void submit() {
@@ -54,14 +66,10 @@ public final class FactoryTerminalScreen extends Screen {
     @Override public void render(DrawContext ctx, int mx, int my, float delta) {
         renderBackground(ctx, mx, my, delta);
         UiKit.plate(ctx, x, y, w, h, 1, true);
-        ctx.fill(x + 9, y + 9, x + w - 9, y + h - 15, 0xFF101D20);
-        UiKit.frame(ctx, x + 9, y + 9, w - 18, h - 24, 0xFF39565A);
-        ctx.drawCenteredTextWithShadow(textRenderer, Text.literal("КОМПЬЮТЕР ДИРЕКТОРА"),
-                width / 2, y + 23, UiKit.TEAL);
-        ctx.drawCenteredTextWithShadow(textRenderer, Text.literal("Введите пятизначный код разрешения"),
-                width / 2, y + h / 2 - 21, UiKit.TEXT);
-        ctx.drawCenteredTextWithShadow(textRenderer, Text.literal("ESC — закрыть"),
-                width / 2, y + h - 12, UiKit.DIM);
+        ctx.fill(x + 8, y + 8, x + w - 8, y + h - 8, 0xFF102124);
+        UiKit.frame(ctx, x + 8, y + 8, w - 16, h - 16, 0xFF39565A);
+        ctx.drawCenteredTextWithShadow(textRenderer, Text.literal("ТЕРМИНАЛ • ДИРЕКТОР"), width / 2, y + 14, UiKit.TEAL);
+        ctx.drawCenteredTextWithShadow(textRenderer, Text.literal("Код разрешения"), width / 2, y + 28, UiKit.DIM);
         super.render(ctx, mx, my, delta);
     }
 }

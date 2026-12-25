@@ -42,6 +42,16 @@ public final class Items {
             key("exit", "запасного выхода", 0x33AAAA, "kluch_20", 1),
             key("boat", "лодочной станции", 0x55FFFF, "kluch_21", 1),
             key("director", "кабинета директора", 0xAA00AA, "kluch_11", 1),
+            key("generator_1", "первой генераторной", 0x55DD77, "kluch_5", 1),
+            key("generator_2", "второй генераторной", 0x33BB55, "kluch_6", 1),
+            key("snegur", "комнаты Снегура", 0x88CCFF, "kluch_7", 1),
+            key("W-house_1", "первого склада", 0xBB8844, "kluch_2", 1),
+            key("W-house_2", "второго склада", 0xCC9955, "kluch_3", 1),
+            key("security", "комнаты охраны", 0x5599FF, "kluch_1", 1),
+            key("garage", "гаража", 0x999999, "kluch_8", 1),
+            key("cellar", "подвала", 0x887766, "kluch_12", 1),
+            key("room of control", "комнаты управления", 0x44BBBB, "kluch_13", 1),
+            key("engineering", "инженерной", 0xFFAA55, "kluch_17", 1),
             key("medpoint", "медпункта", 0xFF5555, "kluch_4", 2));
 
     private static Map.Entry<String, KeyDef> key(String id, String label, int color, String model, int uses) {
@@ -121,7 +131,7 @@ public final class Items {
     }
 
     public static void crowbarLore(ItemStack s, int dur) {
-        lore(s, "Прочность: " + dur + "/4", "Удар по маньяку — 1 (оглушение 3–5 с)", "Снять доски с двери — 2");
+        lore(s, "Прочность: " + dur + "/4", "Удар по маньяку — 1 (оглушение 3–5 с)", "Снять доски с двери — 2", "Разобрать подъёмник — 2");
     }
 
     public static ItemStack fuel() {
@@ -136,9 +146,28 @@ public final class Items {
         return s;
     }
 
+    public static ItemStack tape() {
+        ItemStack s = base(net.minecraft.item.Items.HEART_OF_THE_SEA, "tape", "izolenta", name("Изолента", 0x55FFFF));
+        lore(s, "Нужна для ремонта провода телефона");
+        return s;
+    }
+
+    public static ItemStack phoneTube() {
+        ItemStack s = base(net.minecraft.item.Items.IRON_INGOT, "phone_tube", "telefon", name("Трубка телефона", 0xFFD34D));
+        lore(s, "Держите трубку в руке во время звонка");
+        return s;
+    }
+
     public static ItemStack factoryExitNote(String code) {
         ItemStack s = base(net.minecraft.item.Items.PAPER, "factory_exit_note", null, name("Записка с кодом", 0xFFD98A));
         lore(s, "Код разрешения: " + code, "Компьютер директора");
+        return s;
+    }
+
+    public static ItemStack factoryFork() {
+        ItemStack s = base(net.minecraft.item.Items.IRON_NUGGET, "factory_fork", "factory_fork",
+                name("Вила подъёмника", 0xB0B4BC));
+        lore(s, "Удерживайте ПКМ для зарядки", "Отпустите ПКМ, чтобы метнуть");
         return s;
     }
 
@@ -169,7 +198,9 @@ public final class Items {
     public static ItemStack radio() {
         ItemStack s = base(net.minecraft.item.Items.IRON_INGOT, "radio", "radio", name("Рация", 0x55FF55));
         s.set(DataComponentTypes.CONSUMABLE, ConsumableComponent.builder().consumeSeconds(10f)
-                .useAction(UseAction.SPYGLASS).consumeParticles(false).build());
+                .useAction(UseAction.SPYGLASS)
+                .sound(net.minecraft.registry.entry.RegistryEntry.of(net.minecraft.sound.SoundEvents.INTENTIONALLY_EMPTY))
+                .consumeParticles(false).build());
         lore(s, "Удерживайте ПКМ, чтобы вызвать полицию", "Маньяк узнает об этом!");
         return s;
     }

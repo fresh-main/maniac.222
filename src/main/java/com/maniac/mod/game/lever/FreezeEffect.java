@@ -24,7 +24,6 @@ import java.util.UUID;
  */
 public final class FreezeEffect {
     static final int COUNTDOWN_TICKS = 100;
-    static final int FROST_TICKS = 60;
     static final float LEVER_RADIUS = 3f;
     static final float DAMAGE = 2f;
 
@@ -43,7 +42,6 @@ public final class FreezeEffect {
 
     final Game g;
     final List<Run> runs = new ArrayList<>();
-    final Map<UUID, Integer> frost = new HashMap<>();
 
     public FreezeEffect(Game g) {
         this.g = g;
@@ -63,25 +61,23 @@ public final class FreezeEffect {
         while (it.hasNext()) {
             Run run = it.next();
             run.left--;
+            for (UUID id : run.targets) {
+                ServerPlayerEntity p = find(id);
+                if (p != null && isSurvivor(g.role(p))
+                        && (g.vents.isPlayerInVent(id) || p.getPos().distanceTo(run.lever) <= LEVER_RADIUS)) {
+                    p.setFrozenTicks(Math.min(139, (COUNTDOWN_TICKS - run.left) * 139 / COUNTDOWN_TICKS));
+                }
+            }
             if (run.left > 0 && run.left % 20 == 0) warn(run, run.left / 20);
             if (run.left <= 0) {
                 fire(run);
                 it.remove();
             }
         }
-        Iterator<Map.Entry<UUID, Integer>> fi = frost.entrySet().iterator();
-        while (fi.hasNext()) {
-            Map.Entry<UUID, Integer> e = fi.next();
-            ServerPlayerEntity p = find(e.getKey());
-            if (p != null) p.setFrozenTicks(139);
-            if (p == null || e.getValue() - 1 <= 0) fi.remove();
-            else e.setValue(e.getValue() - 1);
-        }
     }
 
     public void reset() {
         runs.clear();
-        frost.clear();
     }
 
     void warn(Run run, int seconds) {
@@ -103,11 +99,14 @@ public final class FreezeEffect {
             if (p == null || !isSurvivor(g.role(p)) || p.isSpectator()) continue;
             boolean inZone = g.vents.isPlayerInVent(id) || p.getPos().distanceTo(run.lever) <= LEVER_RADIUS;
             if (!inZone) continue;
-            frost.put(id, FROST_TICKS);
-            p.setFrozenTicks(139);
-            Ents.play(p, "minecraft:entity.player.hurt_freeze", 1, 1);
-            g.hurt(p, by, DAMAGE);
+            finishFreeze(g, p, by);
         }
+    }
+
+    public static void finishFreeze(Game g, ServerPlayerEntity p, ServerPlayerEntity by) {
+        p.setFrozenTicks(0);
+        Ents.play(p, "minecraft:entity.player.hurt_freeze", 1, 1);
+        g.hurt(p, by, DAMAGE);
     }
 
     static boolean isSurvivor(Role r) {

@@ -2,8 +2,8 @@
 	"format_version": "26.3",
 	"credit": "Made with Blockbench",
 	"textures": {
-		"1": "block/izolenta",
-		"particle": "block/izolenta"
+		"1": "item/izolenta",
+		"particle": "item/izolenta"
 	},
 	"elements": [
 		{

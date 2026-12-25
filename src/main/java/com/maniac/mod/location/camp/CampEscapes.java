@@ -24,19 +24,101 @@ import org.joml.Vector3f;
 /** Escape methods of the camp: truck, boat, radio (police call) and checkpoint. */
 public final class CampEscapes {
     final Game g;
-    int truckFuel, truckState, truckTick; UUID truckDisplay; boolean truckGateOpen;
+    int truckFuel, truckState, truckTick; UUID truckDisplay, truckCrowbar; boolean truckGateOpen;
     boolean boatMotor; int boatFuel; boolean boatGone;
+    UUID boatDisplay, boatMotorDisplay, boatHitbox;
     int radioBatteries; boolean radioTaken, radioUsed; UUID radioDisplay;
     int genA, genB; boolean panelFixed, kppOpen;
     int motorStage; UUID motorDisplay;
+
+    private static final Vec3d[] BOAT_SEATS = {
+            new Vec3d(-0.75, 0, -0.75), new Vec3d(0.75, 0, -0.75),
+            new Vec3d(-0.75, 0, 0.75), new Vec3d(0.75, 0, 0.75)
+    };
+    final UUID[] seatHits = new UUID[4], seatVehicles = new UUID[4], seatRiders = new UUID[4];
+
+    private void spawnBoatSeats(ServerWorld w) {
+        for (int i = 0; i < BOAT_SEATS.length; i++) {
+            if (seatHits[i] != null) continue;
+            var hit = Ents.interaction(w, Camp.BOAT.add(BOAT_SEATS[i]), 0.75f, 0.75f);
+            if (hit == null) continue;
+            seatHits[i] = hit.getUuid();
+            g.objs.put(seatHits[i], new Obj("boat_seat_" + i, ItemStack.EMPTY, null, null));
+        }
+    }
+
+    private void clearSeat(ServerWorld w, int i) {
+        if (seatRiders[i] != null && w.getPlayerByUuid(seatRiders[i]) instanceof ServerPlayerEntity rider
+                && rider.getVehicle() != null && rider.getVehicle().getUuid().equals(seatVehicles[i])) rider.stopRiding();
+        seatVehicles[i] = seatRiders[i] = null;
+    }
+
+    private void tickBoatSeats(ServerWorld w) {
+        for (int i = 0; i < seatRiders.length; i++) {
+            if (seatRiders[i] == null) continue;
+            var rider = w.getPlayerByUuid(seatRiders[i]);
+            if (rider == null || rider.getVehicle() == null || !rider.getVehicle().getUuid().equals(seatVehicles[i])
+                    || (g.role(rider) != Role.PEACEFUL && g.role(rider) != Role.POLICE)) clearSeat(w, i);
+        }
+    }
+
+    private void boardBoat(ServerWorld w, ServerPlayerEntity p, int i) {
+        if (boatGone || i < 0 || i >= 4) return;
+        if (!boatMotor || boatFuel < 3) { g.notice(p, "Сначала установите мотор и заправьте лодку", 3); return; }
+        tickBoatSeats(w);
+        for (int n = 0; n < 4; n++) {
+            if (p.getUuid().equals(seatRiders[n])) {
+                g.notice(p, "Вы уже сидите в лодке. Нажмите Shift, чтобы выйти", 0);
+                return;
+            }
+        }
+        if (seatRiders[i] != null) { g.notice(p, "Место занято", 0); return; }
+        var seat = seatHits[i] == null ? null : w.getEntity(seatHits[i]);
+        if (seat == null || !p.startRiding(seat, true)) return;
+        seatVehicles[i] = seat.getUuid();
+        seatRiders[i] = p.getUuid();
+        int count = 0;
+        for (UUID rider : seatRiders) if (rider != null) count++;
+        g.notice(p, "Вы заняли место. Для отплытия нажмите на мотор (" + count + "/4)", 1);
+    }
+
+    private void departBoat(ServerWorld w, ServerPlayerEntity p) {
+        tickBoatSeats(w);
+        List<ServerPlayerEntity> passengers = new ArrayList<>();
+        for (UUID id : seatRiders) {
+            if (id == null) continue;
+            var rider = w.getPlayerByUuid(id);
+            if (rider instanceof ServerPlayerEntity serverPlayer) passengers.add(serverPlayer);
+        }
+        if (passengers.isEmpty()) { g.notice(p, "В лодке должен сидеть хотя бы один игрок", 3); return; }
+        boatGone = true;
+        for (int n = 0; n < 4; n++) {
+            clearSeat(w, n);
+            Ents.kill(w, seatHits[n]);
+            if (seatHits[n] != null) g.objs.remove(seatHits[n]);
+            seatHits[n] = null;
+        }
+        Ents.kill(w, boatDisplay);
+        Ents.kill(w, boatMotorDisplay);
+        Ents.kill(w, boatHitbox);
+        if (boatHitbox != null) g.objs.remove(boatHitbox);
+        boatDisplay = boatMotorDisplay = boatHitbox = null;
+        Ents.playAt(w, Camp.BOAT, "custom.sounds.truck_engine", 1.5f, 1.4f);
+        g.noticeAll("Лодка отчалила!", 4);
+        for (ServerPlayerEntity rider : passengers) g.escape(rider, "на лодке");
+    }
 
     public CampEscapes(Game g) {
         this.g = g;
     }
 
     public void reset(ServerWorld w) {
-        truckFuel = truckState = truckTick = 0; truckDisplay = null; truckGateOpen = false;
+        truckFuel = truckState = truckTick = 0; truckDisplay = truckCrowbar = null; truckGateOpen = false;
         boatMotor = false; boatFuel = 0; boatGone = false;
+        boatDisplay = boatMotorDisplay = boatHitbox = null;
+        java.util.Arrays.fill(seatHits, null);
+        java.util.Arrays.fill(seatVehicles, null);
+        java.util.Arrays.fill(seatRiders, null);
         radioBatteries = 0; radioTaken = radioUsed = false;
         genA = genB = 0; panelFixed = kppOpen = false;
         motorStage = 0;
@@ -56,9 +138,15 @@ public final class CampEscapes {
             g.obj(w, Camp.TRUCK_IGNITION, 0.625f, 0.625f, "truck_ignition");
         }
         if (g.cfg.escapeBoat) {
-            Ents.display(w, Camp.BOAT, g.model("boat_custom"), ModelTransformationMode.GROUND, 0, new Vector3f(0, 0.5f, -0.5f),
+            var boat = Ents.display(w, Camp.BOAT, g.model("boat_custom"), ModelTransformationMode.GROUND, 0, new Vector3f(0, 0.5f, -0.5f),
                     new Quaternionf(0, 1, 0, 0), new Vector3f(1.8f));
-            g.obj(w, Camp.BOAT.add(0, 0, 1.5625), 0.8f, 0.8f, "boat_motor");
+            if (boat != null) boatDisplay = boat.getUuid();
+            var hit = Ents.interaction(w, Camp.BOAT.add(0, 0, 1.5625), 0.8f, 0.8f);
+            if (hit != null) {
+                boatHitbox = hit.getUuid();
+                g.objs.put(boatHitbox, new Obj("boat_motor", ItemStack.EMPTY, null, null));
+            }
+            spawnBoatSeats(w);
             Vec3d table = Camp.MOTOR_TABLE.add(-0.5, 0.5, 0);
             Ents.display(w, table, g.model("motor_table"), ModelTransformationMode.GROUND, 0, null, new Quaternionf(0, 1, 0, 0), new Vector3f(2));
             g.obj(w, table, 2f, 1.6f, "motor_table");
@@ -66,12 +154,12 @@ public final class CampEscapes {
                     new Quaternionf(0, 0, -0.67559016f, 0.7372774f), new Vector3f(1.0000001f, 1.0000001f, 1f));
             if (part != null) motorDisplay = part.getUuid();
         }
-        if (g.cfg.escapeRadio) {
+        if (g.cfg.escapeRadio && !g.cfg.escapeHelicopter) {
             var radio = Ents.display(w, Camp.RADIO, g.model("radio"), ModelTransformationMode.GROUND, 0, null, new Quaternionf(0, 1, 0, 0), new Vector3f(1));
             if (radio != null) radioDisplay = radio.getUuid();
             g.obj(w, Camp.RADIO, 0.8f, 1f, "radio");
         }
-        if (g.cfg.escapeCheckpoint) g.obj(w, Camp.PANEL.add(0, -0.5, 0), 0.8f, 1f, "panel");
+        if (g.cfg.escapeCheckpoint || g.cfg.escapeHelicopter) g.obj(w, Camp.PANEL.add(0, -0.5, 0), 0.8f, 1f, "panel");
     }
 
     public ActionResult onUseEntity(ServerPlayerEntity p, PState s, Obj o) {
@@ -97,21 +185,25 @@ public final class CampEscapes {
                         g.notice(p, "Замок зажигания сломан — вставьте монтировку", 3); break;
                     }
                     g.consumeHeld(p); truckState = 1;
-                    Ents.display(w, new Vec3d(-35.5, 8.625, -38.5), g.model("kluch_16"), ModelTransformationMode.FIXED, 0, null,
+                    var inserted = Ents.display(w, new Vec3d(-35.5, 8.625, -38.5), g.model("kluch_16"), ModelTransformationMode.FIXED, 0, null,
                             new Quaternionf(0.7071068f, 0, 0, 0.7071068f), new Vector3f(1));
+                    if (inserted != null) truckCrowbar = inserted.getUuid();
                     g.notice(p, "Монтировка вставлена. Нажмите ещё раз, чтобы завести!", 1);
                 } else {
                     truckState = 2; truckTick = 0;
+                    Ents.kill(w, truckCrowbar);
+                    truckCrowbar = null;
                     Ents.playAt(w, Camp.TRUCK, "custom.sounds.truck_engine", 2f, 1f);
                     g.noticeAll("Грузовик заводится! Ворота откроются через 7 секунд", 4);
                 }
             }
             case "boat_motor" -> {
-                if (!survivor || boatGone) return ActionResult.FAIL;
+                if (s.role != Role.PEACEFUL || boatGone) return ActionResult.FAIL;
                 if (!boatMotor) {
                     if (!mid.equals("motor_full")) { g.notice(p, "Лодке нужен мотор — соберите его в мастерской", 3); break; }
                     g.consumeHeld(p); boatMotor = true;
-                    Ents.display(w, Camp.BOAT.add(0, 0, 1.5625), g.model("motor_full"), ModelTransformationMode.FIXED, 0, null, new Quaternionf(), new Vector3f(2));
+                    var motor = Ents.display(w, Camp.BOAT.add(0, 0, 1.5625), g.model("motor_full"), ModelTransformationMode.FIXED, 0, null, new Quaternionf(), new Vector3f(2));
+                    if (motor != null) boatMotorDisplay = motor.getUuid();
                     g.notice(p, "Мотор установлен", 1);
                     break;
                 }
@@ -121,10 +213,11 @@ public final class CampEscapes {
                     g.notice(p, "Лодка заправлена: " + boatFuel + "/3", 1);
                     break;
                 }
-                boatGone = true;
-                Ents.playAt(w, Camp.BOAT, "custom.sounds.truck_engine", 1.5f, 1.4f);
-                for (ServerPlayerEntity q : g.withRole(Role.PEACEFUL)) if (q.squaredDistanceTo(Camp.BOAT) < 5 * 5) g.escape(q, "на лодке");
-                g.noticeAll("Лодка отчалила!", 4);
+                if (s.role == Role.PEACEFUL) departBoat(w, p);
+            }
+            case "boat_seat_0", "boat_seat_1", "boat_seat_2", "boat_seat_3" -> {
+                if (s.role != Role.PEACEFUL) return ActionResult.FAIL;
+                boardBoat(w, p, Integer.parseInt(o.kind().substring("boat_seat_".length())));
             }
             case "motor_table" -> {
                 if (!survivor) return ActionResult.FAIL;
@@ -159,7 +252,7 @@ public final class CampEscapes {
             }
             case "panel" -> {
                 if (!survivor) return ActionResult.FAIL;
-                if (!g.cfg.escapeCheckpoint || panelFixed) { g.notice(p, "Щит в порядке", 0); break; }
+                if ((!g.cfg.escapeCheckpoint && !g.cfg.escapeHelicopter) || panelFixed) { g.notice(p, "Щит в порядке", 0); break; }
                 if (!mid.equals("screwdriver")) { g.notice(p, "Электрощит сломан — нужна отвёртка", 3); break; }
                 g.hold(p, s, "panel", 60, "Ремонт электрощита");
             }
@@ -203,6 +296,7 @@ public final class CampEscapes {
             case "panel" -> {
                 if (!Items.mid(g.held(p)).equals("screwdriver")) return;
                 g.consumeHeld(p); panelFixed = true;
+                g.panelVisual.repair(w);
                 g.shop.reward(p,g.repairReward,"Починка");
                 Ents.playAt(w, Camp.PANEL, "custom.sounds.power_up", 1, 1);
                 g.notice(p, "Электрощит починен", 1);
@@ -221,6 +315,7 @@ public final class CampEscapes {
     }
 
     public void tick(ServerWorld w) {
+        tickBoatSeats(w);
         if (truckState != 2) return;
         truckTick++;
         if (truckTick > 40 && truckTick <= 440 && w.getEntity(truckDisplay) instanceof DisplayEntity d) {

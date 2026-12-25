@@ -4,8 +4,8 @@
 	"texture_size": [32, 32],
 	"textures": {
 		"0": "item/otvertka",
-		"1": "Новая папка (3)/otvertka",
-		"particle": "Новая папка (3)/otvertka"
+		"1": "item/otvertka",
+		"particle": "item/otvertka"
 	},
 	"elements": [
 		{

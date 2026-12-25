@@ -6,6 +6,7 @@ import com.maniac.mod.game.Items;
 import com.maniac.mod.net.Net;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.block.Blocks;
+import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.ModelTransformationMode;
@@ -25,6 +26,7 @@ import java.util.UUID;
 /** Main exit of the factory. All progress is shared by the round. */
 public final class ChristmasFactoryEscapes {
     private static final String PANEL = "factory_exit_panel";
+    private static final String COMPUTER = "factory_exit_computer";
     private final Game g;
     private boolean panelFixed, authorized, turnstilesOpen;
     private String code;
@@ -36,7 +38,7 @@ public final class ChristmasFactoryEscapes {
     }
 
     public void reset(ServerWorld w) {
-        closedBlocks.forEach((pos, state) -> w.setBlockState(pos, state));
+        closedBlocks.forEach((pos, state) -> w.setBlockState(pos, state, Block.NOTIFY_LISTENERS | Block.FORCE_STATE));
         closedBlocks.clear();
         terminals.clear();
         panelFixed = authorized = turnstilesOpen = false;
@@ -45,6 +47,9 @@ public final class ChristmasFactoryEscapes {
 
     public void spawn(ServerWorld w) {
         code = Integer.toString(10000 + g.rnd.nextInt(90000));
+        if (ChristmasFactory.EXIT_COMPUTER != null) {
+            g.obj(w, Vec3d.ofBottomCenter(ChristmasFactory.EXIT_COMPUTER), 1.15f, 1.15f, COMPUTER);
+        }
         if (ChristmasFactory.ELECTRICAL_PANEL != null) {
             g.obj(w, ChristmasFactory.ELECTRICAL_PANEL, 0.8f, 1f, PANEL);
         }
@@ -68,7 +73,23 @@ public final class ChristmasFactoryEscapes {
         return panelFixed && !g.isBlackout();
     }
 
+    public boolean phonePowerReady() { return powered(); }
+
     public ActionResult onUseEntity(ServerPlayerEntity p, Game.PState s, Game.Obj o) {
+        if (o.kind().equals(COMPUTER)) {
+            if (!survivor(s)) {
+                g.notice(p, "Маньяку это ни к чему", 0);
+            } else if (!powered()) {
+                g.notice(p, panelFixed ? "Компьютер без питания. Восстановите общий свет"
+                        : "Компьютер без питания. Почините электрощиток", 3);
+            } else if (authorized) {
+                g.notice(p, "Код уже подтверждён. Нажмите кнопку в комнате охраны", 1);
+            } else if (code != null) {
+                terminals.put(p.getUuid(), g.currentTick());
+                ServerPlayNetworking.send(p, new Net.FactoryTerminal(true));
+            }
+            return ActionResult.SUCCESS;
+        }
         if (!o.kind().equals(PANEL)) return null;
         if (!survivor(s)) {
             g.notice(p, "Маньяку это ни к чему", 0);
@@ -89,6 +110,7 @@ public final class ChristmasFactoryEscapes {
                 || !Items.mid(g.held(p)).equals("screwdriver")) return;
         g.consumeHeld(p);
         panelFixed = true;
+        g.panelVisual.repair(g.world());
         g.shop.reward(p, g.repairReward, "Починка");
         Vec3d at = ChristmasFactory.ELECTRICAL_PANEL;
         if (at != null) Ents.playAt(g.world(), at, "custom.sounds.power_up", 1, 1);
@@ -101,7 +123,7 @@ public final class ChristmasFactoryEscapes {
         BlockPos button = ChristmasFactory.EXIT_BUTTON;
         BlockPos door = ChristmasFactory.EXIT_DOOR;
         boolean isDoor = door != null && (door.equals(pos) || door.up().equals(pos));
-        if (!pos.equals(computer) && !pos.equals(button) && !isDoor) return null;
+        if (!pos.equals(button) && !isDoor) return null;
         if (!survivor(s)) {
             g.notice(p, "Мне нет смысла сбегать", 0);
             return ActionResult.FAIL;
@@ -109,26 +131,14 @@ public final class ChristmasFactoryEscapes {
         if (isDoor) {
             if (!turnstilesOpen) g.notice(p, "Сначала разблокируйте турникеты", 3);
             else g.escape(p, "через главный выход");
-        } else if (pos.equals(computer)) {
-            if (!powered()) {
-                g.notice(p, panelFixed ? "Компьютер без питания. Восстановите общий свет"
-                        : "Компьютер без питания. Почините электрощиток", 3);
-            } else if (authorized) {
-                g.notice(p, "Код уже подтверждён. Нажмите кнопку в комнате охраны", 1);
-            } else if (code != null) {
-                terminals.put(p.getUuid(), g.currentTick());
-                ServerPlayNetworking.send(p, new Net.FactoryTerminal(true));
-            }
         } else {
             if (turnstilesOpen) g.notice(p, "Турникеты уже открыты", 0);
             else if (!authorized) g.notice(p, "Сначала подтвердите код на компьютере директора", 3);
-            else if (ChristmasFactory.EXIT_TURNSTILE_BLOCKS.isEmpty()) {
-                g.notice(p, "Турникеты на карте ещё не настроены", 3);
-            } else {
+            else {
                 ServerWorld w = g.world();
-                for (BlockPos block : ChristmasFactory.EXIT_TURNSTILE_BLOCKS) {
+                for (BlockPos block : BlockPos.iterate(ChristmasFactory.EXIT_TURNSTILE_MIN, ChristmasFactory.EXIT_TURNSTILE_MAX)) {
                     BlockState state = w.getBlockState(block);
-                    if (!state.isAir()) {
+                    if (state.isOf(Blocks.IRON_TRAPDOOR) || state.isOf(Blocks.BARRIER)) {
                         closedBlocks.putIfAbsent(block.toImmutable(), state);
                     }
                 }
@@ -136,7 +146,9 @@ public final class ChristmasFactoryEscapes {
                     g.notice(p, "Блоки турникетов не найдены", 3);
                     return ActionResult.FAIL;
                 }
-                for (BlockPos block : closedBlocks.keySet()) w.setBlockState(block, Blocks.AIR.getDefaultState());
+                for (BlockPos block : closedBlocks.keySet()) {
+                    w.setBlockState(block, Blocks.AIR.getDefaultState(), Block.NOTIFY_LISTENERS | Block.FORCE_STATE);
+                }
                 turnstilesOpen = true;
                 Ents.playAt(w, Vec3d.ofCenter(pos), "minecraft:block.iron_door.open", 1, 1);
                 g.noticeAll("Турникеты главного выхода разблокированы!", 4);

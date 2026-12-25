@@ -2,24 +2,33 @@ package com.maniac.mod.location.christmas_factory;
 
 import com.maniac.mod.location.camp.Camp;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 
 import java.util.ArrayList;
 import java.util.List;
 
 public final class ChristmasFactory {
+    public static final Vec3d CAMERA_PC = new Vec3d(-127, 15, 12);
+    // Впишите координаты нижнего блока двери, углы зоны и точку полиции.
+    public static final BlockPos HELICOPTER_ROOF_DOOR = null; // new BlockPos(x, y, z)
+    public static final Box HELICOPTER_ESCAPE_ZONE = null; // new Box(minX, minY, minZ, maxX, maxY, maxZ)
+    public static final double[] HELICOPTER_POLICE_SPAWN = null; // new double[]{x, y, z, yaw}
 
     // Укажите координаты блоков карты. null означает, что точка ещё не настроена.
-    public static final BlockPos EXIT_COMPUTER = null; // компьютер в кабинете директора
-    public static final BlockPos EXIT_BUTTON = null;   // кнопка в комнате охраны
-    public static final BlockPos EXIT_DOOR = null;     // нижняя половина двери главного выхода
-    public static final Vec3d ELECTRICAL_PANEL = null; // нижний центр хитбокса щитка
+    public static final BlockPos EXIT_COMPUTER = new BlockPos(-129, 24, 8); // компьютер в кабинете директора
+    public static final BlockPos EXIT_BUTTON = new BlockPos(-131, 15, 12);   // кнопка в комнате охраны
+    public static final BlockPos EXIT_DOOR = new BlockPos(-128, 14, 7);;     // нижняя половина двери главного выхода
+    public static final Vec3d ELECTRICAL_PANEL = new Vec3d(-136.26, 7.4375, 20.145);
 
     // Возможные места бумажки на поверхности. За раунд выбирается одно.
-    public static final List<BlockPos> EXIT_NOTE_SPOTS = List.of();
-    // Все блоки, которые нужно убрать при открытии турникетов.
-    public static final List<BlockPos> EXIT_TURNSTILE_BLOCKS = List.of();
-    public static final List<BlockPos> SCREWDRIVER_SPOTS = List.of(); // места отвёртки, минимум одно
+    public static final List<BlockPos> EXIT_NOTE_SPOTS = List.of(new BlockPos(-144, 15, -1));
+    // Границы турникетов включительно. Убираются только железные люки и барьеры.
+    public static final BlockPos EXIT_TURNSTILE_MIN = new BlockPos(-134, 14, 4);
+    public static final BlockPos EXIT_TURNSTILE_MAX = new BlockPos(-134, 15, 10);
+    public static final List<BlockPos> SCREWDRIVER_SPOTS = List.of(new BlockPos(-160, 7, 4)); // места отвёртки, минимум одно
+    // Возможные места появления ключей от фабричных дверей.
+    public static final List<BlockPos> KEY_SPOTS = List.of();
 
     public static final BlockPos GEN_A = new BlockPos(-142, 6, 30);
     public static final BlockPos GEN_B = new BlockPos(-132, 23, 25);
@@ -31,12 +40,10 @@ public final class ChristmasFactory {
     public record Lock(String key, List<BlockPos> doors) {}
     public static List<ChristmasFactory.Lock> locks() {
         List<ChristmasFactory.Lock> l = new ArrayList<>();
-        l.add(lock("director", -134,23,7));
-        l.add(lock("director", -134,23,8));
+        l.add(lock("director", -134,23,7, -134,23,8));
         l.add(lock("generator_1", -135, 23, 27));
         l.add(lock("medpoint", -143, 23, -5));
         l.add(lock("secretary", -140, 23, 27));
-        l.add(lock("snegur", -136, 23, 27));
         l.add(lock("snegur", -136, 23, 27));
 
         l.add(lock("W-house_1", -135,14,-1));

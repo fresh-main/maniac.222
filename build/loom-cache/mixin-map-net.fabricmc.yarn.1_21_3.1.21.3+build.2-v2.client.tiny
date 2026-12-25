@@ -1,1 +1,6 @@
 v1	named	intermediary
+FIELD	com/maniac/mod/mixin/client/ChatScreenMixin	Lnet/minecraft/client/gui/widget/TextFieldWidget;	chatField	field_2382
+METHOD	com/maniac/mod/mixin/client/CameraViewMixin	(FF)V	setRotation	method_19325
+METHOD	com/maniac/mod/mixin/client/ChatHudMixin	()D	getChatScale	method_1814
+METHOD	com/maniac/mod/mixin/client/ChatHudMixin	()I	getWidth	method_1811
+METHOD	com/maniac/mod/mixin/client/ChatHudMixin	()V	refresh	method_44813
