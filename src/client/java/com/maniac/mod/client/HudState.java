@@ -10,6 +10,7 @@ public final class HudState {
     public static int coins = -1, coinDelta;
     public static long coinDeltaAt;
     public static float shownCoins;
+    public static int[] upgrades;
     /** Where the center prompts were drawn this frame: the toast stack stays out of this band. */
     public static int centerTop = -1, centerBottom = -1, centerHalf;
     /** Top edge for the banner (below the timer); set by the HUD every frame. */
@@ -46,6 +47,7 @@ public final class HudState {
         roleTop = -1;
         shownHp = shownStamina = shownCoins = 0;
         coins = -1;
+        upgrades = null;
         coinDelta = 0;
         Toasts.clear();
     }

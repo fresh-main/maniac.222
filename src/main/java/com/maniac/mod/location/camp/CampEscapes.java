@@ -154,7 +154,7 @@ public final class CampEscapes {
                     new Quaternionf(0, 0, -0.67559016f, 0.7372774f), new Vector3f(1.0000001f, 1.0000001f, 1f));
             if (part != null) motorDisplay = part.getUuid();
         }
-        if (g.cfg.escapeRadio && !g.cfg.escapeHelicopter) {
+        if (g.cfg.escapeRadio || g.cfg.escapeHelicopter) {
             var radio = Ents.display(w, Camp.RADIO, g.model("radio"), ModelTransformationMode.GROUND, 0, null, new Quaternionf(0, 1, 0, 0), new Vector3f(1));
             if (radio != null) radioDisplay = radio.getUuid();
             g.obj(w, Camp.RADIO, 0.8f, 1f, "radio");

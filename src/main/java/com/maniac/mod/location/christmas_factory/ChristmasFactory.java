@@ -26,9 +26,6 @@ public final class ChristmasFactory {
     // Границы турникетов включительно. Убираются только железные люки и барьеры.
     public static final BlockPos EXIT_TURNSTILE_MIN = new BlockPos(-134, 14, 4);
     public static final BlockPos EXIT_TURNSTILE_MAX = new BlockPos(-134, 15, 10);
-    public static final List<BlockPos> SCREWDRIVER_SPOTS = List.of(new BlockPos(-160, 7, 4)); // места отвёртки, минимум одно
-    // Возможные места появления ключей от фабричных дверей.
-    public static final List<BlockPos> KEY_SPOTS = List.of();
 
     public static final BlockPos GEN_A = new BlockPos(-142, 6, 30);
     public static final BlockPos GEN_B = new BlockPos(-132, 23, 25);
@@ -41,7 +38,7 @@ public final class ChristmasFactory {
     public static List<ChristmasFactory.Lock> locks() {
         List<ChristmasFactory.Lock> l = new ArrayList<>();
         l.add(lock("director", -134,23,7, -134,23,8));
-        l.add(lock("generator_1", -135, 23, 27));
+        l.add(lock("generator", -135, 23, 27));
         l.add(lock("medpoint", -143, 23, -5));
         l.add(lock("secretary", -140, 23, 27));
         l.add(lock("snegur", -136, 23, 27));
@@ -54,7 +51,7 @@ public final class ChristmasFactory {
         l.add(lock("garage", -148,14,-4));
 
         l.add(lock("cellar", -133,6,-4));
-        l.add(lock("generator_2", -144, 6, 24));
+        l.add(lock("generator", -144, 6, 24));
         l.add(lock("electric", -135, 6, 22));
         l.add(lock("room of control", -147, 6, -3));
         l.add(lock("engineering", -158, 6, 5));

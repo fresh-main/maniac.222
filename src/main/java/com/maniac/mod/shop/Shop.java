@@ -86,11 +86,38 @@ public final class Shop {
         g.notice(p, "+"+paid+" ⛃ за "+why, 1);
     }
 
+    private static final int MIN_COINS = 5, MIN_COINS_LEFT = 3;
+
     public int finalizeRound(ServerPlayerEntity p, Game.PState s, double early) {
         int total=(int)Math.floor(s.roundEarned*early);
         long roundLength=(long)g.cfg.gameMinutes*60*20;
         if(early<1&&s.deathTick>=0&&s.deathTick<roundLength/3)total=Math.max(3,Math.min(10,total));
+        if (total < MIN_COINS) {
+            s.ledger.computeIfAbsent("Участие в раунде", k -> new int[]{1, 0})[1] += MIN_COINS - total;
+            total = MIN_COINS;
+        }
         Wallet.Profile pr=wallet.get(p.getUuid()); pr.coins+=total; wallet.save(); syncCoins(p,total); return total;
+    }
+
+    public void payLeft(java.util.UUID id) {
+        wallet.get(id).coins += MIN_COINS_LEFT;
+        wallet.save();
+    }
+
+    /** Cheapest upgrade the player can still buy for the given side, as {title + level, price}. */
+    public java.util.Map.Entry<String, Integer> nextGoal(java.util.UUID id, boolean maniac) {
+        Wallet.Profile pr = wallet.get(id);
+        String title = "";
+        int price = 0;
+        for (Offer o : offers) {
+            if (!o.upgrade || maniac != java.util.List.of("adrenaline", "tenacity", "trapmaster").contains(o.id)) continue;
+            int have = o.get.applyAsInt(pr);
+            if (have < o.max() && (price == 0 || o.price(have) < price)) {
+                title = o.title + " ур. " + (have + 1);
+                price = o.price(have);
+            }
+        }
+        return java.util.Map.entry(title, price);
     }
 
     /** Copies permanent upgrades into the round state. */
@@ -210,6 +237,10 @@ public final class Shop {
     public void syncCoins(ServerPlayerEntity p, int delta) {
         if (!net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.canSend(p, com.maniac.mod.net.Net.Coins.ID)) return;
         net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(p, new com.maniac.mod.net.Net.Coins(wallet.get(p.getUuid()).coins, delta));
+        Wallet.Profile pr = wallet.get(p.getUuid());
+        net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(p, new com.maniac.mod.net.Net.Upgrades(new int[]{
+                pr.stamina, pr.sprint, pr.instinct, pr.adrenaline, pr.tenacity, pr.trapmaster,
+                pr.grenades, pr.shears, pr.crowbars, pr.wires, pr.bearTraps}));
     }
 
     public void tick() {

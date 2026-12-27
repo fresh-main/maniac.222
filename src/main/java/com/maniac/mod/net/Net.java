@@ -74,11 +74,46 @@ public final class Net {
         @Override public Id<? extends CustomPayload> getId() { return ID; }
     }
 
+    /** Shop profile for the inventory screen: six upgrade levels, then five next-round purchases. */
+    public record Upgrades(int[] values) implements CustomPayload {
+        public static final Id<Upgrades> ID = new Id<>(Identifier.of("maniac", "upgrades"));
+        public static final PacketCodec<RegistryByteBuf, Upgrades> CODEC = PacketCodec.of(
+                (p, b) -> b.writeIntArray(p.values), b -> new Upgrades(b.readIntArray(11)));
+        @Override public Id<? extends CustomPayload> getId() { return ID; }
+    }
+
     public record StatsLine(String label,int count,int coins) {}
-    public record Stats(String role,String outcome,int durationSec,java.util.List<StatsLine> lines,java.util.List<String> modifiers,int total,int balance) implements CustomPayload {
-        public static final Id<Stats> ID=new Id<>(Identifier.of("maniac","stats"));
-        public static final PacketCodec<RegistryByteBuf,Stats> CODEC=PacketCodec.of((p,b)->{b.writeString(p.role);b.writeString(p.outcome);b.writeVarInt(p.durationSec);b.writeVarInt(p.lines.size());for(var l:p.lines){b.writeString(l.label);b.writeVarInt(l.count);b.writeVarInt(l.coins);}b.writeVarInt(p.modifiers.size());for(String m:p.modifiers)b.writeString(m);b.writeVarInt(p.total);b.writeVarInt(p.balance);},b->{String role=b.readString(),out=b.readString();int dur=b.readVarInt(),n=b.readVarInt();java.util.List<StatsLine> ls=new java.util.ArrayList<>();for(int i=0;i<n;i++)ls.add(new StatsLine(b.readString(),b.readVarInt(),b.readVarInt()));int m=b.readVarInt();java.util.List<String> mods=new java.util.ArrayList<>();for(int i=0;i<m;i++)mods.add(b.readString());return new Stats(role,out,dur,ls,mods,b.readVarInt(),b.readVarInt());});
-        @Override public Id<? extends CustomPayload> getId(){return ID;}
+    /** Round summary. team: "0name" died, "1name" survived, "2name" escaped; goal is empty when everything is bought. */
+    public record Stats(String role, String outcome, int durationSec, java.util.List<StatsLine> lines,
+                        java.util.List<String> modifiers, int total, int balance, boolean maniacWon,
+                        java.util.List<String> team, String goal, int goalPrice) implements CustomPayload {
+        public static final Id<Stats> ID = new Id<>(Identifier.of("maniac", "stats"));
+        public static final PacketCodec<RegistryByteBuf, Stats> CODEC = PacketCodec.of(Stats::write, Stats::read);
+        void write(RegistryByteBuf b) {
+            b.writeString(role); b.writeString(outcome); b.writeVarInt(durationSec);
+            b.writeVarInt(lines.size());
+            for (StatsLine l : lines) { b.writeString(l.label); b.writeVarInt(l.count); b.writeVarInt(l.coins); }
+            b.writeVarInt(modifiers.size());
+            for (String m : modifiers) b.writeString(m);
+            b.writeVarInt(total); b.writeVarInt(balance); b.writeBoolean(maniacWon);
+            b.writeVarInt(team.size());
+            for (String m : team) b.writeString(m);
+            b.writeString(goal); b.writeVarInt(goalPrice);
+        }
+        static Stats read(RegistryByteBuf b) {
+            String role = b.readString(), outcome = b.readString();
+            int duration = b.readVarInt();
+            var lines = new java.util.ArrayList<StatsLine>();
+            for (int i = b.readVarInt(); i > 0; i--) lines.add(new StatsLine(b.readString(), b.readVarInt(), b.readVarInt()));
+            var mods = new java.util.ArrayList<String>();
+            for (int i = b.readVarInt(); i > 0; i--) mods.add(b.readString());
+            int total = b.readVarInt(), balance = b.readVarInt();
+            boolean maniacWon = b.readBoolean();
+            var team = new java.util.ArrayList<String>();
+            for (int i = b.readVarInt(); i > 0; i--) team.add(b.readString());
+            return new Stats(role, outcome, duration, lines, mods, total, balance, maniacWon, team, b.readString(), b.readVarInt());
+        }
+        @Override public Id<? extends CustomPayload> getId() { return ID; }
     }
 
     /** Client → server action. */
@@ -148,6 +183,7 @@ public final class Net {
         PayloadTypeRegistry.playS2C().register(Hud.ID, Hud.CODEC);
         PayloadTypeRegistry.playS2C().register(Notice.ID, Notice.CODEC);
         PayloadTypeRegistry.playS2C().register(Coins.ID, Coins.CODEC);
+        PayloadTypeRegistry.playS2C().register(Upgrades.ID, Upgrades.CODEC);
         PayloadTypeRegistry.playS2C().register(Stats.ID,Stats.CODEC);
         PayloadTypeRegistry.playS2C().register(ConfigSync.ID, ConfigSync.CODEC);
         PayloadTypeRegistry.playC2S().register(Action.ID, Action.CODEC);

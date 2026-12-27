@@ -53,6 +53,8 @@ public final class CampLocation implements Location {
     @Override
     public void spawnEscapes(ServerWorld w) {
         escapes.spawn(w);
+        for (Camp.Lock l : locks) if (l.key().equals("crowbar"))
+            for (BlockPos p : l.doors()) com.maniac.mod.game.BoardedDoors.spawn(w, p);
     }
 
     @Override
@@ -88,8 +90,10 @@ public final class CampLocation implements Location {
             if (s.role != Role.MANIAC && Items.mid(h).equals("key") && d.getString("key").equals(lock.key())) {
                 locks.remove(lock);
                 maniacDoors.keySet().removeIf(k -> lock.doors().contains(k) || lock.doors().contains(k.up()) || lock.doors().contains(k.down()));
-                if (lock.key().equals("crowbar")) g.spendCrowbar(p, h, 2);
-                else {
+                if (lock.key().equals("crowbar")) {
+                    g.spendCrowbar(p, h, 2);
+                    for (BlockPos door : lock.doors()) com.maniac.mod.game.BoardedDoors.remove(w, door);
+                } else {
                     int uses = d.getInt("uses") - 1;
                     if (uses <= 0) g.consumeHeld(p);
                     else { d.putInt("uses", uses); Items.setData(h, d); }

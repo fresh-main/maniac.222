@@ -1,5 +1,6 @@
 package com.maniac.mod.location.christmas_factory;
 
+import java.util.Collections;
 import com.maniac.mod.game.Game;
 import com.maniac.mod.game.Items;
 import com.maniac.mod.location.Location;
@@ -31,6 +32,8 @@ public class ChristmasFactoryLocation implements Location {
     final FactoryBlower blower;
     final FactoryLiftModel liftModel;
     private boolean policeCalled;
+    private static final String CROWBAR = "crowbar";
+    private static final int RANDOM_LOCKED_DOORS = 5;
     public ChristmasFactoryLocation(Game g) {
         this.g = g;
         this.items = new ChristmasFactoryItems(g);
@@ -49,8 +52,22 @@ public class ChristmasFactoryLocation implements Location {
         blower.reset(w);
         liftModel.reset(w);
         elevator.reset(w);
+        lockRandomDoors(w);
         for (ChristmasFactory.Lock l : locks) for (BlockPos p : l.doors()) closeDoor(w, p);
         for (int[] d : ChristmasFactory.PLAIN_DOORS) closeDoor(w, new BlockPos(d[0], d[1], d[2]));
+    }
+
+    private void lockRandomDoors(ServerWorld w) {
+        List<List<BlockPos>> doors = new ArrayList<>();
+        for (int[] d : ChristmasFactory.PLAIN_DOORS) {
+            BlockPos p = new BlockPos(d[0], d[1], d[2]);
+            if (!(w.getBlockState(p).getBlock() instanceof DoorBlock)) continue;
+            doors.stream().filter(leaves -> leaves.stream().anyMatch(q -> q.getManhattanDistance(p) == 1))
+                    .findFirst().ifPresentOrElse(leaves -> leaves.add(p),
+                            () -> doors.add(new ArrayList<>(List.of(p))));
+        }
+        Collections.shuffle(doors, g.rnd);
+        doors.stream().limit(RANDOM_LOCKED_DOORS).forEach(leaves -> locks.add(new ChristmasFactory.Lock(CROWBAR, leaves)));
     }
 
     @Override
@@ -61,6 +78,8 @@ public class ChristmasFactoryLocation implements Location {
     @Override
     public void spawnEscapes(ServerWorld w) {
         escapes.spawn(w);
+        for (ChristmasFactory.Lock l : locks) if (l.key().equals(CROWBAR))
+            for (BlockPos p : l.doors()) com.maniac.mod.game.BoardedDoors.spawn(w, p);
         blower.spawn(w);
         liftModel.spawn(w);
         elevator.spawnButtons(w);
@@ -108,15 +127,23 @@ public class ChristmasFactoryLocation implements Location {
                 maniacDoors.remove(d);
                 maniacDoors.remove(d.down());
             }
-            int uses = data.getInt("uses") - 1;
-            if (uses <= 0) g.consumeHeld(p);
-            else { data.putInt("uses", uses); Items.setData(held, data); }
+            if (lock.key().equals(CROWBAR)) {
+                g.spendCrowbar(p, held, 2);
+                for (BlockPos d : lock.doors()) com.maniac.mod.game.BoardedDoors.remove(w, d);
+                w.playSound(null, pos, net.minecraft.sound.SoundEvents.ENTITY_ZOMBIE_BREAK_WOODEN_DOOR,
+                        net.minecraft.sound.SoundCategory.BLOCKS, 0.8f, 1.3f);
+            } else {
+                int uses = data.getInt("uses") - 1;
+                if (uses <= 0) g.consumeHeld(p);
+                else { data.putInt("uses", uses); Items.setData(held, data); }
+            }
             door.setOpen(p, w, w.getBlockState(lower), lower, true);
-            g.notice(p, "Дверь отперта", 1);
+            g.notice(p, lock.key().equals(CROWBAR) ? "Дверь вскрыта" : "Дверь отперта", 1);
             return ActionResult.SUCCESS;
         }
         var key = Items.KEYS.get(lock.key());
-        g.notice(p, "Заперто — нужен ключ от " + (key == null ? lock.key() : key.label()), 3);
+        g.notice(p, lock.key().equals(CROWBAR) ? "Заколочено — нужна монтировка"
+                : "Заперто — нужен ключ от " + (key == null ? lock.key() : key.label()), 3);
         return ActionResult.FAIL;
     }
 

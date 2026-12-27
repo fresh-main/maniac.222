@@ -31,7 +31,7 @@ public class ConfigScreen extends Screen {
     static final Map<String, Integer> pending = new HashMap<>();
     static boolean canEdit;
 
-    static final int CARD = 0xFF2B2A2F, SLOT = 0xFF141417, CARD_H = 49, ROW_H = 52;
+    static final int CARD = 0xFF2B2A2F, SLOT = 0xFF141417, CARD_H = 52, ROW_H = 58;
 
     /** kind 0 = number with a slider and - / +, kind 1 = on/off switch. */
     record Row(String key, String label, String desc, Item icon, int kind, int step, String unit, int min, int max) {
@@ -47,15 +47,14 @@ public class ConfigScreen extends Screen {
         boolean contains(double mx, double my) { return mx >= x && mx < x + w && my >= y && my < y + h; }
     }
 
-    static final String[] TABS = {"Матч", "Игроки", "Механики", "Выходы"};
+    static final String[] TABS = {"Раунд", "Игроки", "Механики", "Побеги"};
     static final Row[][] PAGES = {
             {Row.num("maniacCount", "Маньяков", "Настройка количества маньяков в раунде", Items.IRON_AXE, 1, 3, 1, ""),
-                    Row.num("minPlayers", "Мин. игроков", "Минимум игроков для старта", Items.PLAYER_HEAD, 2, 10, 1, ""),
                     Row.num("maxPolicemen", "Полицейских", "Полицейских может быть от 1 до 3.", Items.SHIELD, 1, 3, 1, ""),
-                    Row.on("gameTimer", "Таймер игры", "Если вы не успеете сбежать, то маньяк выиграет.", Items.REPEATER),
-                    Row.num("gameMinutes", "Время побега", "Время побега от 15 до 30 минут (Настройка в минутах).", Items.CLOCK, 15, 30, 1, "мин"),
-                    Row.num("huntSeconds", "Таймер охоты", "Время охоты от 1 до 10 минут (Настройка в секундах).", Items.SKELETON_SKULL, 10, 600, 10, "с"),
-                    Row.num("policeHuntSeconds", "Таймер полиции", "Время от 1 до 10 минут (Настройка в секундах).", Items.IRON_HELMET, 10, 600, 10, "с"),
+                    Row.on("gameTimer", "Таймер игры", "Завершает раунд по истечении времени", Items.REPEATER),
+                    Row.num("gameMinutes", "Время раунда", "Лимит времени раунда", Items.CLOCK, 15, 30, 1, "мин"),
+                    Row.num("huntSeconds", "Таймер охоты", "Продолжительность охоты маньяка", Items.SKELETON_SKULL, 10, 600, 10, "с"),
+                    Row.num("policeHuntSeconds", "Таймер полиции", "Продолжительность фазы полиции", Items.IRON_HELMET, 10, 600, 10, "с"),
                     Row.num("stunSeconds", "Оглушение", "Сколько маньяк оглушён", Items.BLAZE_ROD, 1, 30, 1, "с"),
                     Row.on("newYear", "Новогодний режим", "Праздничное оформление карты", Items.SPRUCE_SAPLING)},
             {Row.num("playerMaxHp", "HP выживших", "Здоровье выживших в хп", Items.GOLDEN_APPLE, 2, 12, 2, ""),
@@ -78,11 +77,13 @@ public class ConfigScreen extends Screen {
                     Row.on("infection", "Заражение", "Режим заражения", Items.SPIDER_EYE),
                     Row.on("safeZones", "Безопасные зоны", "Безопасные зоны для выживших", Items.OAK_DOOR),
                     Row.on("darkMap", "Тёмная карта", "Карта погружена во тьму", Items.BLACK_CONCRETE),
-                    Row.on("roles", "Роли", "Особые роли игроков", Items.NAME_TAG)},
+                    Row.num("bearTrapCooldown", "Перезарядка капкана", "Задержка повторного использования", Items.IRON_INGOT, 30, 180, 5, "с"),
+                    Row.num("wireTrapCooldown", "Перезарядка проволоки", "Задержка повторного использования", Items.STRING, 30, 180, 5, "с")},
             {Row.on("escapeTruck", "Грузовик", "Побег на грузовике", Items.MINECART),
                     Row.on("escapeBoat", "Лодка", "Побег на лодке", Items.OAK_BOAT),
-                    Row.on("escapeRadio", "Рация", "Побег через рацию", Items.NOTE_BLOCK),
-                    Row.on("escapeCheckpoint", "КПП", "Побег через КПП", Items.IRON_DOOR)}};
+                    Row.on("escapeRadio", "Рация", "Вызов полиции по рации в лагере", Items.NOTE_BLOCK),
+                    Row.on("escapeCheckpoint", "Контрольный выход", "КПП в лагере или лифт на фабрике", Items.IRON_DOOR),
+                    Row.on("escapeHelicopter", "Вертолёт", "Вызов полиции по телефону", Items.COMPASS)}};
 
     static final String[][] TAB_ICON = {Icons.CLOCK, Icons.MAN, Icons.BOLT, Icons.DOOR};
     static final String[] PRESET_KEYS = {"easy", "normal", "hard", "extreme"};
@@ -90,11 +91,20 @@ public class ConfigScreen extends Screen {
     static final int[] PRESET_COLORS = {GREEN, BLUE, AMBER, RED};
     static final Map<String, String> LOCATION = Map.of("camp", "Лагерь", "christmas_factory", "Рождественская фабрика");
 
+    /** The factory has its own exit routes. Truck, boat and radio belong to the camp. */
+    static Row[] pageRows() {
+        if (tab != 3 || !"christmas_factory".equals(values.get("location"))) return PAGES[tab];
+        return java.util.Arrays.stream(PAGES[tab])
+                .filter(r -> r.key().equals("escapeCheckpoint") || r.key().equals("escapeHelicopter"))
+                .toArray(Row[]::new);
+    }
+
     static int tab;
     int scroll, focus;
     final List<Btn> btns = new ArrayList<>();
     final List<Slider> sliders = new ArrayList<>();
     Slider dragging;
+    Integer dragValue;
     Row heldRow;
     int heldDir;
     long heldSince, lastRepeat;
@@ -113,16 +123,16 @@ public class ConfigScreen extends Screen {
 
     @Override
     protected void init() {
-        pw = width - 16;
-        ph = height - 16;
+        pw = Math.min(740, width - 16);
+        ph = Math.min(450, height - 16);
         px = (width - pw) / 2;
         py = (height - ph) / 2;
         footerY = py + ph - 8 - 26;
-        insetY = py + 38;
-        contentTop = py + 42;
-        contentBottom = footerY - 8;
-        cols = pw >= 330 ? 2 : 1;
-        colW = (pw - 32 - (cols - 1) * 6) / cols;
+        insetY = py + 50;
+        contentTop = py + 54;
+        contentBottom = footerY - 14;
+        cols = pw >= 480 ? 2 : 1;
+        colW = (pw - 36 - (cols - 1) * 8) / cols;
         rowsVisible = Math.max(1, (contentBottom - contentTop) / ROW_H);
         rebuild();
     }
@@ -132,6 +142,18 @@ public class ConfigScreen extends Screen {
     static int value(Row r) {
         Integer p = pending.get(r.key());
         return p != null ? p : parse(values.get(r.key()));
+    }
+
+    static boolean isOn(Row r) {
+        return pending.containsKey(r.key()) ? pending.get(r.key()) != 0 : "true".equals(values.get(r.key()));
+    }
+
+    void toggle(Row r) {
+        if (!canEdit) return;
+        boolean next = !isOn(r);
+        pending.put(r.key(), next ? 1 : 0);
+        send(r.key(), Boolean.toString(next));
+        rebuild();
     }
 
     static void send(String key, String val) { ManiacClient.send("set", key + "=" + val); }
@@ -152,8 +174,36 @@ public class ConfigScreen extends Screen {
         send(r.key(), String.valueOf(v));
     }
 
+    /** Convert a position on the track to a value on the setting's step grid. */
+    static int sliderValue(Slider s, double mouseX) {
+        Row r = s.row();
+        double fraction = MathHelper.clamp((mouseX - s.x()) / Math.max(1, s.w() - 1), 0.0, 1.0);
+        if (fraction >= 1.0) return r.max();
+        int v = r.min() + (int) Math.round(fraction * (r.max() - r.min()) / r.step()) * r.step();
+        return MathHelper.clamp(v, r.min(), r.max());
+    }
+
+    int displayedValue(Row r) {
+        return dragging != null && dragging.row().key().equals(r.key()) && dragValue != null
+                ? dragValue : value(r);
+    }
+
+    void focusCard(double mouseX, double mouseY) {
+        Row[] rows = pageRows();
+        for (int i = 0; i < rows.length; i++) {
+            int line = i / cols - scroll;
+            if (line < 0 || line >= rowsVisible) continue;
+            int x = px + 12 + (i % cols) * (colW + 8);
+            int y = contentTop + line * ROW_H;
+            if (mouseX >= x && mouseX < x + colW && mouseY >= y && mouseY < y + CARD_H) {
+                focus = i;
+                return;
+            }
+        }
+    }
+
     int maxScroll() {
-        int lines = (PAGES[tab].length + cols - 1) / cols;
+        int lines = (pageRows().length + cols - 1) / cols;
         return Math.max(0, lines - rowsVisible);
     }
 
@@ -167,23 +217,23 @@ public class ConfigScreen extends Screen {
             btns.add(new Btn(px + 8 + i * (tabW + 4), py + 16, tabW, 18, fit(textRenderer, TABS[i], tabW - 24), active ? TEXT : DIM, 0, 0, TAB_ICON[i], active, true, () -> { tab = idx; scroll = 0; focus = 0; rebuild(); }));
         }
 
-        Row[] rows = PAGES[tab];
+        Row[] rows = pageRows();
         scroll = MathHelper.clamp(scroll, 0, maxScroll());
         focus = MathHelper.clamp(focus, 0, rows.length - 1);
         for (int i = 0; i < rows.length; i++) {
             int line = i / cols - scroll;
             if (line < 0 || line >= rowsVisible) continue;
-            int rx = px + 14 + (i % cols) * (colW + 6);
-            int by = contentTop + line * ROW_H + 35;
+            int rx = px + 12 + (i % cols) * (colW + 8);
+            int by = contentTop + line * ROW_H + 36;
             Row r = rows[i];
             if (r.kind() == 1) {
-                boolean on = "true".equals(values.get(r.key()));
-                btns.add(new Btn(rx + colW - 4 - 56, by, 56, 12, on ? "ВКЛ" : "выкл", on ? GREEN : DIM, on ? GREEN : 0xFF5A2A2A, 0, null, false, canEdit, () -> send(r.key(), "toggle")));
+                boolean on = isOn(r);
+                btns.add(new Btn(rx + 8, by, 62, 12, on ? "Включено" : "Выключено", on ? GREEN : DIM, 0, 0, null, false, canEdit, () -> toggle(r)));
             } else {
                 int cx = rx + colW - 4 - 76;
                 btns.add(new Btn(cx, by, 14, 12, "-", TEXT, 0, 0, null, false, canEdit, () -> { step(r, -1, 1); startHold(r, -1); }));
                 btns.add(new Btn(cx + 62, by, 14, 12, "+", TEXT, 0, 0, null, false, canEdit, () -> { step(r, 1, 1); startHold(r, 1); }));
-                sliders.add(new Slider(rx + 30, by, colW - 30 - 76 - 10, 12, r));
+                sliders.add(new Slider(rx + 8, by - 2, colW - 8 - 76 - 14, 16, r));
             }
         }
 
@@ -192,7 +242,7 @@ public class ConfigScreen extends Screen {
         for (int i = 0; i < PRESET_KEYS.length; i++) {
             String p = PRESET_KEYS[i];
             int presetW = presetWidth(startW);
-            btns.add(new Btn(px + 8 + i * (presetW + 4), footerY, presetW, 26, "", TEXT, PRESET_COLORS[i], 0, null, false, canEdit, () -> ManiacClient.send("preset", p)));
+            btns.add(new Btn(px + 8 + i * (presetW + 4), footerY, presetW, 26, fit(textRenderer, PRESET_NAMES[i], presetW - 10), TEXT, PRESET_COLORS[i], 0, null, false, canEdit, () -> ManiacClient.send("preset", p)));
         }
         btns.add(new Btn(px + pw - 8 - startW, footerY, startW, 26, running ? "СТОП" : "СТАРТ", 0xFFFFFFFF, 0, running ? RUST : 0xFF2E9E57, null, false, canEdit, () -> { ManiacClient.send(running ? "stop" : "start", ""); close(); }));
     }
@@ -208,6 +258,7 @@ public class ConfigScreen extends Screen {
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (button == 0) {
+            focusCard(mouseX, mouseY);
             for (Slider s : sliders) {
                 if (canEdit && s.contains(mouseX, mouseY)) { dragging = s; drag(mouseX); return true; }
             }
@@ -224,10 +275,7 @@ public class ConfigScreen extends Screen {
 
     void drag(double mouseX) {
         if (dragging == null) return;
-        Row r = dragging.row();
-        float f = MathHelper.clamp((float) ((mouseX - dragging.x()) / Math.max(1, dragging.w() - 1)), 0, 1);
-        int snapped = r.min() + Math.round((f * (r.max() - r.min())) / r.step()) * r.step();
-        setTo(r, snapped);
+        dragValue = sliderValue(dragging, mouseX);
     }
 
     @Override
@@ -238,7 +286,14 @@ public class ConfigScreen extends Screen {
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        dragging = null;
+        if (button == 0 && dragging != null) {
+            drag(mouseX);
+            if (dragValue != null) setTo(dragging.row(), dragValue);
+            dragging = null;
+            dragValue = null;
+            heldRow = null;
+            return true;
+        }
         heldRow = null;
         return super.mouseReleased(mouseX, mouseY, button);
     }
@@ -256,7 +311,7 @@ public class ConfigScreen extends Screen {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        Row[] rows = PAGES[tab];
+        Row[] rows = pageRows();
         boolean shift = (modifiers & GLFW.GLFW_MOD_SHIFT) != 0;
         switch (keyCode) {
             case GLFW.GLFW_KEY_TAB -> { tab = (tab + (shift ? TABS.length - 1 : 1)) % TABS.length; scroll = 0; focus = 0; rebuild(); return true; }
@@ -276,7 +331,7 @@ public class ConfigScreen extends Screen {
                 return true;
             }
             case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_SPACE -> {
-                if (canEdit && rows[focus].kind() == 1) { send(rows[focus].key(), "toggle"); return true; }
+                if (canEdit && rows[focus].kind() == 1) { toggle(rows[focus]); return true; }
             }
             case GLFW.GLFW_KEY_PAGE_DOWN, GLFW.GLFW_KEY_PAGE_UP -> {
                 scroll = MathHelper.clamp(scroll + (keyCode == GLFW.GLFW_KEY_PAGE_DOWN ? 1 : -1), 0, maxScroll());
@@ -303,12 +358,14 @@ public class ConfigScreen extends Screen {
         framed(ctx, textRenderer, px, py, pw, ph, fit(textRenderer, "НАСТРОЙКИ МАТЧА · " + loc, pw - 12 - noteW), RUST);
         if (!note.isEmpty()) ctx.drawText(textRenderer, note, px + pw - 6 - (noteW - 10), py + 3, 0xFFFFE9B0, false);
 
+        textFit(ctx, textRenderer, "Параметры · " + TABS[tab], px + 10, py + 39, pw / 2, TEXT);
+        textRight(ctx, textRenderer, canEdit ? "Изменения сохраняются автоматически" : "Редактирование недоступно", px + pw - 10, py + 39, DIM);
         inset(ctx, px + 8, insetY, pw - 16, contentBottom + 4 - insetY);
-        Row[] rows = PAGES[tab];
+        Row[] rows = pageRows();
         for (int i = 0; i < rows.length; i++) {
             int line = i / cols - scroll;
             if (line < 0 || line >= rowsVisible) continue;
-            card(ctx, rows[i], px + 14 + (i % cols) * (colW + 6), contentTop + line * ROW_H, i == focus);
+            card(ctx, rows[i], px + 12 + (i % cols) * (colW + 8), contentTop + line * ROW_H, i == focus, mx, my);
         }
         if (maxScroll() > 0) {
             int trackH = contentBottom - contentTop;
@@ -319,37 +376,48 @@ public class ConfigScreen extends Screen {
             ctx.fill(px + pw - 15, thumbY, px + pw - 12, thumbY + thumbH, 0xFF8A888C);
         }
         for (Btn b : btns) button(ctx, b, mx, my);
-        for (int i = 0; i < PRESET_KEYS.length; i++) presetCaption(ctx, i);
+        ctx.drawTextWithShadow(textRenderer, "Пресеты сложности", px + 8, footerY - 11, DIM);
+        for (int i = 0; i < rows.length; i++) {
+            int line = i / cols - scroll;
+            if (line < 0 || line >= rowsVisible) continue;
+            int x = px + 12 + (i % cols) * (colW + 8);
+            int y = contentTop + line * ROW_H;
+            if (mx >= x && mx < x + colW && my >= y && my < y + 32) {
+                Row r = rows[i];
+                String help = r.kind() == 0 ? r.desc() + " · " + r.min() + "–" + r.max()
+                        + (r.unit().isEmpty() ? "" : " " + r.unit()) + " · Шаг " + r.step() : r.desc();
+                List<String> lines = Toasts.wrap(textRenderer, help, Math.min(220, width - 24));
+                int tw = 0;
+                for (String lineText : lines) tw = Math.max(tw, textRenderer.getWidth(lineText));
+                int tx = MathHelper.clamp(mx + 10, 4, Math.max(4, width - tw - 14));
+                int ty = MathHelper.clamp(my + 12, 4, Math.max(4, height - lines.size() * 10 - 12));
+                plate(ctx, tx, ty, tw + 10, lines.size() * 10 + 8, 1, false);
+                for (int j = 0; j < lines.size(); j++) ctx.drawTextWithShadow(textRenderer, lines.get(j), tx + 5, ty + 4 + j * 10, TEXT);
+                break;
+            }
+        }
     }
 
-    void presetCaption(DrawContext ctx, int i) {
-        Btn b = btns.get(TABS.length + countRowButtons() + i);
-        String[] hp = values.getOrDefault("preset." + PRESET_KEYS[i], "").split(",");
-        String cap = hp.length == 2 ? "HP " + hp[0] + " · таб. " + hp[1] : "";
-        ctx.drawTextWithShadow(textRenderer, fit(textRenderer, PRESET_NAMES[i], b.w() - 18), b.x() + 12, b.y() + 3, b.enabled() ? TEXT : 0xFF6B6B72);
-        ctx.drawTextWithShadow(textRenderer, fit(textRenderer, cap, b.w() - 10), b.x() + 5, b.y() + 14, DIM);
-    }
-
-    int countRowButtons() { return btns.size() - TABS.length - PRESET_KEYS.length - 1; }
-
-    void card(DrawContext ctx, Row r, int rx, int ry, boolean focused) {
+    void card(DrawContext ctx, Row r, int rx, int ry, boolean focused, int mx, int my) {
         ctx.fill(rx, ry, rx + colW, ry + CARD_H, CARD);
         ctx.fill(rx, ry, rx + colW, ry + 1, 0x18FFFFFF);
         frame(ctx, rx, ry, colW, CARD_H, focused ? 0xFF8A93A3 : 0xFF0A0A0C);
         ctx.fill(rx + 4, ry + 4, rx + 24, ry + 24, SLOT);
         frame(ctx, rx + 4, ry + 4, 20, 20, 0xFF000000);
         ctx.drawItem(new ItemStack(r.icon()), rx + 6, ry + 6);
-        textFit(ctx, textRenderer, r.label(), rx + 30, ry + 4, colW - 34, 0xFFFFFFFF);
-        List<String> lines = Toasts.wrap(textRenderer, r.desc(), colW - 34);
-        for (int j = 0; j < lines.size(); j++) ctx.drawTextWithShadow(textRenderer, lines.get(j), rx + 30, ry + 15 + j * 10, DIM);
+        textFit(ctx, textRenderer, r.label(), rx + 30, ry + 4, colW - 34, TEXT);
+        textFit(ctx, textRenderer, r.desc(), rx + 30, ry + 16, colW - 34, DIM);
         if (r.kind() != 0) return;
-        int v = value(r), by = ry + 35, cx = rx + colW - 4 - 76;
-        int barW = colW - 30 - 76 - 10;
-        float f = r.max() > r.min() ? (v - r.min()) / (float) (r.max() - r.min()) : 0;
-        segBar(ctx, rx + 30, by + 3, barW, 6, f, RED);
-        int hx = rx + 30 + (int) ((barW - 3) * f);
-        ctx.fill(hx - 1, by, hx + 4, by + 12, 0xFF0A0A0C);
-        ctx.fill(hx, by + 1, hx + 3, by + 11, 0xFFECEEF2);
+        int v = displayedValue(r), by = ry + 36, cx = rx + colW - 4 - 76;
+        int barW = colW - 8 - 76 - 14;
+        float f = r.max() > r.min() ? MathHelper.clamp((v - r.min()) / (float) (r.max() - r.min()), 0, 1) : 0;
+        boolean active = dragging != null && dragging.row().key().equals(r.key());
+        boolean hover = canEdit && mx >= rx + 8 && mx < rx + 8 + barW && my >= by - 2 && my < by + 14;
+        segBar(ctx, rx + 8, by + 3, barW, 6, f, canEdit ? (active || hover ? AMBER : RED) : DIM);
+        int hx = rx + 8 + (int) ((barW - 3) * f);
+        ctx.fill(hx - 2, by, hx + 5, by + 12, EDGE_OUT);
+        ctx.fill(hx - 1, by + 1, hx + 4, by + 11, active || hover ? AMBER : TEXT);
+        ctx.fill(hx, by + 2, hx + 3, by + 3, 0xFFFFFFFF);
         String s = v + (r.unit().isEmpty() ? "" : " " + r.unit());
         inset(ctx, cx + 16, by, 44, 12);
         ctx.drawCenteredTextWithShadow(textRenderer, fit(textRenderer, s, 40), cx + 38, ty(by, 12), 0xFFFFFFFF);

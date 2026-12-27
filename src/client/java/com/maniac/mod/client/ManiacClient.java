@@ -67,6 +67,7 @@ public class ManiacClient implements ClientModInitializer {
             HudState.coins = p.coins();
             if (p.delta() != 0) { HudState.coinDelta = p.delta(); HudState.coinDeltaAt = System.currentTimeMillis(); }
         });
+        ClientPlayNetworking.registerGlobalReceiver(Net.Upgrades.ID, (p, ctx) -> HudState.upgrades = p.values());
         ClientPlayNetworking.registerGlobalReceiver(Net.ConfigSync.ID, (p, ctx) -> ConfigScreen.receive(p.data(), p.canEdit()));
         ClientPlayNetworking.registerGlobalReceiver(Net.FactoryTerminal.ID, (p, ctx) -> {
             var mc = net.minecraft.client.MinecraftClient.getInstance();

@@ -42,16 +42,14 @@ public final class Items {
             key("exit", "запасного выхода", 0x33AAAA, "kluch_20", 1),
             key("boat", "лодочной станции", 0x55FFFF, "kluch_21", 1),
             key("director", "кабинета директора", 0xAA00AA, "kluch_11", 1),
-            key("generator_1", "первой генераторной", 0x55DD77, "kluch_5", 1),
-            key("generator_2", "второй генераторной", 0x33BB55, "kluch_6", 1),
-            key("snegur", "комнаты Снегура", 0x88CCFF, "kluch_7", 1),
+            key("snegur", "комнаты Снегура", 0x88CCFF, "kluch_12", 1),
             key("W-house_1", "первого склада", 0xBB8844, "kluch_2", 1),
             key("W-house_2", "второго склада", 0xCC9955, "kluch_3", 1),
             key("security", "комнаты охраны", 0x5599FF, "kluch_1", 1),
-            key("garage", "гаража", 0x999999, "kluch_8", 1),
-            key("cellar", "подвала", 0x887766, "kluch_12", 1),
-            key("room of control", "комнаты управления", 0x44BBBB, "kluch_13", 1),
-            key("engineering", "инженерной", 0xFFAA55, "kluch_17", 1),
+            key("garage", "гаража", 0x999999, "kluch_17", 1),
+            key("cellar", "подвала", 0x887766, "kluch_8", 1),
+            key("room of control", "комнаты управления", 0x44BBBB, "kluch_7", 1),
+            key("engineering", "инженерной", 0xFFAA55, "kluch_13", 1),
             key("medpoint", "медпункта", 0xFF5555, "kluch_4", 2));
 
     private static Map.Entry<String, KeyDef> key(String id, String label, int color, String model, int uses) {
@@ -84,6 +82,13 @@ public final class Items {
         return s;
     }
 
+    public static float worldLift(ItemStack s) {
+        var model = s.get(DataComponentTypes.ITEM_MODEL);
+        String id = model == null ? "" : model.getPath();
+        boolean raised = id.equals("medicaments") || id.startsWith("kluch_") && !id.equals("kluch_16");
+        return raised ? 5 / 16f : 0;
+    }
+
     public static int weight(ItemStack s) {
         String m = mid(s);
         if (m.equals("fuel") || m.equals("motor_full")) return 3;
@@ -109,14 +114,19 @@ public final class Items {
 
     // ---------------- Keys & tools ----------------
     public static ItemStack key(String id) {
+        return key(id, KEYS.get(id).uses);
+    }
+
+    public static ItemStack key(String id, int uses) {
         KeyDef k = KEYS.get(id);
         ItemStack s = base(net.minecraft.item.Items.TRIPWIRE_HOOK, "key", k.model,
                 Text.literal("Ключ от ").styled(st -> st.withColor(0xB0B4BC).withItalic(false)).append(name(k.label, k.color)));
         NbtCompound n = data(s);
         n.putString("key", id);
-        n.putInt("uses", k.uses);
+        n.putInt("uses", uses);
+        n.putInt("max", uses);
         setData(s, n);
-        lore(s, "Подойдите к двери и нажмите ПКМ", k.uses > 1 ? "Использований: " + k.uses : "Одноразовый");
+        lore(s, "Подойдите к двери и нажмите ПКМ", uses > 1 ? "Использований: " + uses : "Одноразовый");
         return s;
     }
 

@@ -605,7 +605,7 @@ public final class Game {
         PState s = st(p);
         String mid = Items.mid(stack);
         if (mid.equals("factory_fork")) return true;
-        if (mid.equals("radio") && !cfg.escapeHelicopter && s.role == Role.PEACEFUL && s.stun <= 0 && !location.policeCalled() && !throttled(p, "radio_ring")) {
+        if (mid.equals("radio") && s.role == Role.PEACEFUL && s.stun <= 0 && !location.policeCalled() && !throttled(p, "radio_ring")) {
             Ents.playAt(world(), p.getPos(), "minecraft:block.note_block.pling", 10, 0.5f);
             noticeRole(Role.PEACEFUL, "[Рация] Вызов полиции...", 3);
         }
@@ -705,7 +705,7 @@ public final class Game {
                 return true;
             }
             case "radio" -> {
-                if (cfg.escapeHelicopter) { notice(p, "Для вызова полиции используйте телефон", 3); return true; }
+                if (cfg.escapeHelicopter && location instanceof ChristmasFactoryLocation) { notice(p, "Для вызова полиции используйте телефон", 3); return true; }
                 if (location.policeCalled() || s.role != Role.PEACEFUL) return true;
                 stack.decrement(1);
                 location.markPoliceCalled();
@@ -910,6 +910,10 @@ public final class Game {
         phase = Phase.ENDING;
         endTimer = 200;
         boolean teamEscape=players.values().stream().anyMatch(state->state.role==Role.ESCAPED);
+        List<String> team = new ArrayList<>();
+        for (PState s : players.values())
+            if (s.survivorSide && s.name != null)
+                team.add((s.role == Role.ESCAPED ? "2" : s.role == Role.DEAD ? "0" : "1") + s.name);
         for (ServerPlayerEntity p : online()) {
             PState s = players.get(p.getUuid());
             if (s == null) continue;
@@ -926,8 +930,11 @@ public final class Game {
             if(diedEarly&&early<1){int seconds=(int)(s.deathTick/20);boolean clamped=s.deathTick<(long)cfg.gameMinutes*60*20/3;mods.add("☠ Ранняя смерть "+seconds/60+":"+String.format(Locale.ROOT,"%02d",seconds%60)+" ×"+early+" → "+earned+(clamped?" (лимит 3–10)":""));}
             if(activity<1&&(s.ledger.containsKey("Пассивный доход")||s.ledger.containsKey("Победа команды")))mods.add("Пассив/команда ×0.3 (простой)");
             String roleName=s.survivorSide?"ВЫЖИВШИЙ":"МАНЬЯК";
-            if(ServerPlayNetworking.canSend(p,Net.Stats.ID))ServerPlayNetworking.send(p,new Net.Stats(roleName.trim(),reason,elapsed/20,lines,mods,earned,shop.wallet.get(p.getUuid()).coins));
+            var goal = shop.nextGoal(p.getUuid(), !s.survivorSide);
+            if(ServerPlayNetworking.canSend(p,Net.Stats.ID))ServerPlayNetworking.send(p,new Net.Stats(roleName.trim(),reason,elapsed/20,lines,mods,earned,shop.wallet.get(p.getUuid()).coins,
+                    maniacWon, team, goal.getKey(), goal.getValue()));
         }
+        for (UUID id : players.keySet()) if (server.getPlayerManager().getPlayer(id) == null) shop.payLeft(id);
         for (ServerPlayerEntity p : online()) {
             if (!players.containsKey(p.getUuid())) continue;
             title(p, maniacWon ? "МАНЬЯК ПОБЕДИЛ" : "ВЫЖИВШИЕ ПОБЕДИЛИ", maniacWon ? 0xE03030 : 0x40D080, reason);

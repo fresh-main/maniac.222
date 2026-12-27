@@ -27,12 +27,11 @@ public final class CampItems {
     }
 
     public void generate(ServerWorld w) {
-        boolean radio = g.cfg.escapeRadio && !g.cfg.escapeHelicopter;
+        boolean radio = g.cfg.escapeRadio || g.cfg.escapeHelicopter;
         int peaceful = g.withRole(Role.PEACEFUL).size();
         spread(w, CampItemSpots.GUARD_KEY, Items.key("guard"));
         spread(w, CampItemSpots.ELECTRIC_KEY, Items.key("electric"));
-        spread(w, CampItemSpots.FUEL, Items.fuel(), Items.fuel(), Items.fuel(), Items.fuel(), Items.fuel(), Items.fuel(),
-                Items.fuel(), Items.fuel(), Items.fuel());
+        spread(w, CampItemSpots.FUEL, Items.fuel(), Items.fuel(), Items.fuel(), Items.fuel(), Items.fuel(), Items.fuel());
         spread(w, CampItemSpots.SCREWDRIVER, Items.screwdriver());
         spread(w, CampItemSpots.CROWBAR, Items.crowbar(), Items.crowbar());
         spread(w, CampItemSpots.OFFICE_KEYS, Items.key("library"), Items.key("generator"), Items.key("secretary"),
@@ -47,7 +46,6 @@ public final class CampItems {
                 Items.key("counselor"), Items.key("counselor"));
         spread(w, CampItemSpots.TOWER_KEY, Items.key("tower"));
         if (radio) spread(w, CampItemSpots.BATTERY_A, Items.battery());
-        if (g.cfg.escapeHelicopter) spread(w, CampItemSpots.BATTERY_A, Items.tape());
         spread(w, CampItemSpots.EXIT_KEYS, Items.key("exit"), Items.key("boat"));
         pickup(w, CampItemSpots.DIRECTOR_KEY, Items.key("director"));
         spread(w, CampItemSpots.COUNSELOR_ROOMS, radio ? Items.battery() : Items.pills(), Items.key("medpoint"));
@@ -69,8 +67,9 @@ public final class CampItems {
     void pickup(ServerWorld w, BlockPos pos, ItemStack stack) {
         Vec3d c = Vec3d.ofBottomCenter(pos);
         float[] size = hitbox(stack);
-        var d = Ents.item(w, c, stack.copy(), 1f, g.rnd.nextInt(360), null);
-        InteractionEntity e = Ents.interaction(w, c, size[0], size[1]);
+        float lift = Items.worldLift(stack);
+        var d = Ents.item(w, c, stack.copy(), 1f, g.rnd.nextInt(360), new org.joml.Vector3f(0, lift, 0));
+        InteractionEntity e = Ents.interaction(w, c, size[0], size[1] + lift);
         if (e != null && d != null) g.objs.put(e.getUuid(), new Obj("pickup", stack, d.getUuid(), null));
     }
 

@@ -1,0 +1,372 @@
+diff --git a/src/client/java/com/maniac/mod/client/StatsScreen.java b/src/client/java/com/maniac/mod/client/StatsScreen.java
+index c10d076..e794d68 100644
+--- a/src/client/java/com/maniac/mod/client/StatsScreen.java
++++ b/src/client/java/com/maniac/mod/client/StatsScreen.java
+@@ -5,19 +5,22 @@ import net.minecraft.client.MinecraftClient;
+ import net.minecraft.client.gui.DrawContext;
+ import net.minecraft.client.gui.screen.Screen;
+ import net.minecraft.client.gui.screen.ingame.InventoryScreen;
++import net.minecraft.component.DataComponentTypes;
++import net.minecraft.item.ItemStack;
++import net.minecraft.item.Items;
+ import net.minecraft.text.OrderedText;
+ import net.minecraft.text.Text;
++import net.minecraft.util.Identifier;
+ 
+-import java.util.ArrayList;
+ import java.util.List;
+ 
+ import static com.maniac.mod.client.UiKit.*;
+ 
+-/** Non-pausing round summary. */
++/** Non-pausing animated round summary. */
+ public final class StatsScreen extends Screen {
+-    private static final int W = 430, H = 262, TOP = 28, CARD = 214;
+-    private static final int HEADER = 0xFF465762;
++    private static final int W = 430, H = 262, HEADER = 0xFF465762;
+     private final Net.Stats stats;
++    private final long opened = System.currentTimeMillis();
+     private boolean lobbySeen;
+ 
+     public StatsScreen(Net.Stats stats) {
+@@ -36,10 +39,12 @@ public final class StatsScreen extends Screen {
+     @Override
+     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
+         var mc = MinecraftClient.getInstance();
++        long time = System.currentTimeMillis() - opened;
+         ctx.fill(0, 0, width, height, 0xB8101116);
+         float scale = Math.min(1f, Math.min((width - 8f) / W, (height - 8f) / H));
+         float left = (width - W * scale) / 2, up = (height - H * scale) / 2;
+         boolean maniac = stats.role().trim().equals("МАНЬЯК");
++        boolean won = maniac == stats.maniacWon();
+ 
+         ctx.getMatrices().push();
+         ctx.getMatrices().translate(left, up, 0);
+@@ -48,72 +53,174 @@ public final class StatsScreen extends Screen {
+         frame(ctx, 0, 0, W, H, EDGE_OUT);
+         frame(ctx, 1, 1, W - 2, H - 2, EDGE_IN);
+         ctx.fill(9, 5, W - 9, 7, RUST);
+-        text(ctx, textRenderer, "ИТОГИ РАУНДА", 10, 13, TEXT);
+-        textFit(ctx, textRenderer, stats.outcome(), 94, 13, 240, AMBER);
+-        textRight(ctx, textRenderer, "ESC", W - 10, 13, DIM);
+-
+-        framed(ctx, textRenderer, 8, TOP, 74, CARD, "ПЕРСОНАЖ", HEADER);
+-        if (mc.player != null) textFit(ctx, textRenderer, mc.player.getName().getString(), 13, TOP + 185, 64, TEXT);
+-        ctx.fill(13, TOP + 197, 77, TOP + 209, maniac ? RUST : 0xFF2E9E57);
+-        ctx.drawText(textRenderer, stats.role(), 45 - textRenderer.getWidth(stats.role()) / 2, TOP + 199, 0xFFFFFFFF, false);
+-        earnings(ctx);
+-        total(ctx);
+-        text(ctx, textRenderer, "Монеты тратятся в магазине в лобби", 86, TOP + 220, DIM);
++        banner(ctx, time, won);
++
++        framed(ctx, textRenderer, 8, 52, 74, 162, "ПЕРСОНАЖ", HEADER);
++        inset(ctx, 17, 180, 56, 6);
++        if (mc.player != null) textFit(ctx, textRenderer, mc.player.getName().getString(), 13, 190, 64, TEXT);
++        ctx.fill(13, 201, 77, 211, maniac ? RUST : 0xFF2E9E57);
++        ctx.drawText(textRenderer, stats.role(), 45 - textRenderer.getWidth(stats.role()) / 2, 202, 0xFFFFFFFF, false);
++
++        earnings(ctx, time);
++        team(ctx, maniac);
++        goal(ctx, time);
++        modifiers(ctx);
++        textRight(ctx, textRenderer, "ESC", W - 10, 248, DIM);
+         ctx.getMatrices().pop();
+ 
+-        if (mc.player != null)
+-            InventoryScreen.drawEntity(ctx, Math.round(left + 12 * scale), Math.round(up + (TOP + 30) * scale),
+-                    Math.round(left + 74 * scale), Math.round(up + (TOP + 180) * scale),
+-                    Math.max(8, Math.round(46 * scale)), 0.0625f, mouseX, mouseY, mc.player);
++        if (mc.player != null) {
++            int hop = won && time % 1200 < 300 ? (int) (Math.sin((time % 1200) / 300.0 * Math.PI) * 6) : 0;
++            InventoryScreen.drawEntity(ctx, Math.round(left + 12 * scale), Math.round(up + (66 - hop) * scale),
++                    Math.round(left + 78 * scale), Math.round(up + (180 - hop) * scale),
++                    Math.max(8, Math.round(44 * scale)), 0.0625f, mouseX, mouseY, mc.player);
++        }
+     }
+ 
+-    private void earnings(DrawContext ctx) {
+-        framed(ctx, textRenderer, 86, TOP, 214, CARD, "НАЧИСЛЕНИЯ", HEADER);
+-        List<OrderedText> mods = new ArrayList<>();
+-        for (String mod : stats.modifiers()) mods.addAll(textRenderer.wrapLines(Text.literal(mod), 200));
++    private void banner(DrawContext ctx, long time, boolean won) {
++        int y = 10 - Math.round(4 * (1 - ease(time, 0, 350)));
++        int color = won ? GREEN : RED;
++        inset(ctx, 8, y, W - 16, 38);
++        ctx.fill(8, y + 3, W - 8, y + 35, won ? 0xFF163D2A : 0xFF45191C);
++        int shift = (int) (time / 80 % 8);
++        for (int x = 8 + shift; x < W - 12; x += 8) {
++            ctx.fill(x, y, x + 4, y + 3, color);
++            ctx.fill(x, y + 35, x + 4, y + 38, color);
++        }
++        String title = stats.maniacWon() ? "МАНЬЯК ПОБЕДИЛ" : "ВЫЖИВШИЕ ПОБЕДИЛИ";
++        ctx.getMatrices().push();
++        ctx.getMatrices().translate(W / 2f - textRenderer.getWidth(title), y + 6, 0);
++        ctx.getMatrices().scale(2, 2, 1);
++        text(ctx, textRenderer, title, 0, 0, TEXT);
++        ctx.getMatrices().pop();
++        String sub = stats.outcome() + "  ·  " + String.format("%d:%02d", stats.durationSec() / 60, stats.durationSec() % 60);
++        sub = textRenderer.trimToWidth(sub, W - 30);
++        text(ctx, textRenderer, sub, (W - textRenderer.getWidth(sub)) / 2, y + 25, DIM);
++    }
+ 
+-        int modsTop = TOP + CARD - 8 - mods.size() * 10;
+-        int fit = Math.max(1, (modsTop - 5 - (TOP + 15)) / 13);
++    private void earnings(DrawContext ctx, long time) {
++        framed(ctx, textRenderer, 86, 52, 250, 126, "НАЧИСЛЕНИЯ", HEADER);
+         List<Net.StatsLine> lines = stats.lines();
+-        int shown = lines.size() <= fit ? lines.size() : fit - 1;
+-        int y = TOP + 15;
+-        for (int i = 0; i < shown; i++, y += 13) {
++        int n = Math.min(8, lines.size());
++        int perRow = n <= 4 ? Math.max(1, n) : (n + 1) / 2;
++        boolean small = n > 4;
++        int w = Math.min(70, (242 - (perRow - 1) * 3) / perRow);
++        int x0 = 211 - (perRow * w + (perRow - 1) * 3) / 2;
++
++        float counted = 0, all = 0;
++        for (int i = 0; i < lines.size(); i++) {
++            all += lines.get(i).coins();
++            counted += lines.get(i).coins() * ease(time, 400 + Math.min(i, 7) * 300, 300);
++        }
++        String sum = "+" + (all <= 0 ? stats.total() : Math.round(stats.total() * counted / all));
++        int sumWidth = 16 + 6 + textRenderer.getWidth(sum) * 2;
++        ctx.getMatrices().push();
++        ctx.getMatrices().translate(211 - sumWidth / 2, 66, 0);
++        ctx.drawItem(new ItemStack(Items.GOLD_NUGGET), 0, 0);
++        ctx.getMatrices().translate(22, 0, 0);
++        ctx.getMatrices().scale(2, 2, 1);
++        text(ctx, textRenderer, sum, 0, 0, AMBER);
++        ctx.getMatrices().pop();
++
++        for (int i = 0; i < n; i++) {
++            float t = ease(time, 400 + i * 300, 300);
++            if (t <= 0) continue;
++            boolean rest = i == 7 && lines.size() > 8;
+             Net.StatsLine line = lines.get(i);
+-            row(ctx, y, line.label() + (line.count() > 1 ? " ×" + line.count() : ""), line.coins());
++            String label = rest ? "Ещё " + (lines.size() - 7) : line.label() + (line.count() > 1 ? " ×" + line.count() : "");
++            int coins = line.coins();
++            if (rest) for (int k = 8; k < lines.size(); k++) coins += lines.get(k).coins();
++            int x = x0 + (i % perRow) * (w + 3);
++            int h = small ? 40 : 84;
++            int y = 88 + (i / perRow) * (h + 3) + Math.round(8 * (1 - t));
++            ctx.fill(x, y, x + w, y + h, CELL);
++            frame(ctx, x, y, w, h, EDGE_IN);
++            ctx.fill(x + 1, y + 1, x + w - 1, y + 3, AMBER);
++            String value = "+" + coins;
++            if (small) {
++                text(ctx, textRenderer, value, x + (w - textRenderer.getWidth(value)) / 2, y + 7, AMBER);
++                List<OrderedText> rows = textRenderer.wrapLines(Text.literal(label), w - 4);
++                for (int k = 0; k < Math.min(2, rows.size()); k++)
++                    ctx.drawTextWithShadow(textRenderer, rows.get(k), x + 3, y + 19 + k * 9, TEXT);
++                continue;
++            }
++            inset(ctx, x + w / 2 - 12, y + 8, 24, 24);
++            ctx.drawItem(icon(rest ? "" : line.label()), x + w / 2 - 8, y + 12);
++            ctx.getMatrices().push();
++            ctx.getMatrices().translate(x + w / 2 - textRenderer.getWidth(value), y + 38, 0);
++            ctx.getMatrices().scale(2, 2, 1);
++            text(ctx, textRenderer, value, 0, 0, AMBER);
++            ctx.getMatrices().pop();
++            List<OrderedText> parts = textRenderer.wrapLines(Text.literal(label), w - 4);
++            for (int k = 0; k < Math.min(3, parts.size()); k++)
++                ctx.drawTextWithShadow(textRenderer, parts.get(k), x + 3, y + 56 + k * 9, TEXT);
++        }
++    }
++
++    private static ItemStack icon(String label) {
++        return switch (label) {
++            case "Оглушение", "Спасение" -> model("kluch_16");
++            case "Оглушение гранатой", "Спасение гранатой" -> model("granade");
++            case "Починка" -> model("otvertka");
++            case "Побег" -> new ItemStack(Items.OAK_DOOR);
++            case "Победа команды", "Полная победа" -> new ItemStack(Items.GOLD_INGOT);
++            case "Убийство" -> new ItemStack(Items.SKELETON_SKULL);
++            case "Срыв побега", "Срыв действия" -> new ItemStack(Items.IRON_BARS);
++            case "Пассивный доход" -> new ItemStack(Items.CLOCK);
++            default -> new ItemStack(Items.PAPER);
++        };
++    }
++
++    private static ItemStack model(String id) {
++        ItemStack stack = new ItemStack(Items.STICK);
++        stack.set(DataComponentTypes.ITEM_MODEL, Identifier.of("minecraft", id));
++        return stack;
++    }
++
++    private void team(DrawContext ctx, boolean maniac) {
++        framed(ctx, textRenderer, 340, 52, 82, 162, maniac ? "ВЫЖИВШИЕ" : "КОМАНДА", RUST);
++        List<String> team = stats.team();
++        int shown = team.size() <= 9 ? team.size() : 8;
++        int y = 66;
++        for (int i = 0; i < shown; i++, y += 16) {
++            char state = team.get(i).charAt(0);
++            boolean dead = state == '0';
++            inset(ctx, 344, y, 74, 13);
++            ctx.fill(344, y, 346, y + 13, dead ? RED : state == '2' ? GREEN : AMBER);
++            textFit(ctx, textRenderer, team.get(i).substring(1), 349, y + 3, 58, dead ? DIM : TEXT);
++            textRight(ctx, textRenderer, dead ? "×" : "✓", 416, y + 3, dead ? RED : GREEN);
+         }
+-        if (shown < lines.size()) {
+-            int rest = 0;
+-            for (int i = shown; i < lines.size(); i++) rest += lines.get(i).coins();
+-            row(ctx, y, "Ещё " + (lines.size() - shown), rest);
++        if (shown < team.size()) text(ctx, textRenderer, "ещё " + (team.size() - shown), 349, y + 3, DIM);
++    }
++
++    private void goal(DrawContext ctx, long time) {
++        framed(ctx, textRenderer, 86, 182, 250, 32, "СЛЕДУЮЩАЯ ПРОКАЧКА", HEADER);
++        if (stats.goal().isEmpty()) {
++            text(ctx, textRenderer, "Всё прокачано", 92, 197, GREEN);
++            return;
+         }
+-        ctx.fill(92, modsTop - 4, 294, modsTop - 3, EDGE_IN);
+-        for (int i = 0; i < mods.size(); i++)
+-            ctx.drawTextWithShadow(textRenderer, mods.get(i), 92, modsTop + i * 10, DIM);
++        float t = ease(time, 400 + Math.min(8, stats.lines().size()) * 300, 700);
++        float have = stats.balance() - stats.total() * (1 - t);
++        int price = stats.goalPrice();
++        boolean enough = have >= price;
++        String value = enough ? "можно купить" : Math.round(have) + " / " + price;
++        textFit(ctx, textRenderer, stats.goal(), 92, 195,
++                236 - textRenderer.getWidth(value), enough ? GREEN : TEXT);
++        textRight(ctx, textRenderer, value, 330, 195, AMBER);
++        segBar(ctx, 92, 205, 238, 5, have / price, enough ? GREEN : AMBER);
+     }
+ 
+-    private void row(DrawContext ctx, int y, String label, int coins) {
+-        inset(ctx, 90, y, 206, 12);
+-        textFit(ctx, textRenderer, label, 94, y + 2, 164, TEXT);
+-        textRight(ctx, textRenderer, "+" + coins, 292, y + 2, AMBER);
++    private void modifiers(DrawContext ctx) {
++        int y = 218;
++        for (String mod : stats.modifiers())
++            for (OrderedText part : textRenderer.wrapLines(Text.literal(mod), 390)) {
++                if (y > 248) return;
++                ctx.drawTextWithShadow(textRenderer, part, 10, y, DIM);
++                y += 10;
++            }
+     }
+ 
+-    private void total(DrawContext ctx) {
+-        framed(ctx, textRenderer, 304, TOP, 118, CARD, "ИТОГО", RUST);
+-        String sum = "+" + stats.total();
+-        ctx.getMatrices().push();
+-        ctx.getMatrices().translate(363 - textRenderer.getWidth(sum) * 1.5f, TOP + 30, 0);
+-        ctx.getMatrices().scale(3, 3, 1);
+-        text(ctx, textRenderer, sum, 0, 0, AMBER);
+-        ctx.getMatrices().pop();
+-        String caption = "монет получено";
+-        text(ctx, textRenderer, caption, 363 - textRenderer.getWidth(caption) / 2, TOP + 60, DIM);
+-
+-        inset(ctx, 309, TOP + 80, 108, 24);
+-        text(ctx, textRenderer, "Баланс", 313, TOP + 83, DIM);
+-        textRight(ctx, textRenderer, stats.balance() + " ⛃", 413, TOP + 93, AMBER);
+-        inset(ctx, 309, TOP + 110, 108, 14);
+-        text(ctx, textRenderer, "Раунд", 313, TOP + 113, DIM);
+-        textRight(ctx, textRenderer, String.format("%d:%02d", stats.durationSec() / 60, stats.durationSec() % 60),
+-                413, TOP + 113, TEXT);
++    private static float ease(long time, long start, long length) {
++        float t = Math.max(0, Math.min(1, (time - start) / (float) length));
++        return 1 - (1 - t) * (1 - t) * (1 - t);
+     }
+ }
+diff --git a/src/main/java/com/maniac/mod/game/Game.java b/src/main/java/com/maniac/mod/game/Game.java
+index a45ff5c..9a83897 100644
+--- a/src/main/java/com/maniac/mod/game/Game.java
++++ b/src/main/java/com/maniac/mod/game/Game.java
+@@ -910,6 +910,10 @@ public final class Game {
+         phase = Phase.ENDING;
+         endTimer = 200;
+         boolean teamEscape=players.values().stream().anyMatch(state->state.role==Role.ESCAPED);
++        List<String> team = new ArrayList<>();
++        for (PState s : players.values())
++            if (s.survivorSide && s.name != null)
++                team.add((s.role == Role.ESCAPED ? "2" : s.role == Role.DEAD ? "0" : "1") + s.name);
+         for (ServerPlayerEntity p : online()) {
+             PState s = players.get(p.getUuid());
+             if (s == null) continue;
+@@ -926,7 +930,9 @@ public final class Game {
+             if(diedEarly&&early<1){int seconds=(int)(s.deathTick/20);boolean clamped=s.deathTick<(long)cfg.gameMinutes*60*20/3;mods.add("☠ Ранняя смерть "+seconds/60+":"+String.format(Locale.ROOT,"%02d",seconds%60)+" ×"+early+" → "+earned+(clamped?" (лимит 3–10)":""));}
+             if(activity<1&&(s.ledger.containsKey("Пассивный доход")||s.ledger.containsKey("Победа команды")))mods.add("Пассив/команда ×0.3 (простой)");
+             String roleName=s.survivorSide?"ВЫЖИВШИЙ":"МАНЬЯК";
+-            if(ServerPlayNetworking.canSend(p,Net.Stats.ID))ServerPlayNetworking.send(p,new Net.Stats(roleName.trim(),reason,elapsed/20,lines,mods,earned,shop.wallet.get(p.getUuid()).coins));
++            var goal = shop.nextGoal(p.getUuid(), !s.survivorSide);
++            if(ServerPlayNetworking.canSend(p,Net.Stats.ID))ServerPlayNetworking.send(p,new Net.Stats(roleName.trim(),reason,elapsed/20,lines,mods,earned,shop.wallet.get(p.getUuid()).coins,
++                    maniacWon, team, goal.getKey(), goal.getValue()));
+         }
+         for (UUID id : players.keySet()) if (server.getPlayerManager().getPlayer(id) == null) shop.payLeft(id);
+         for (ServerPlayerEntity p : online()) {
+diff --git a/src/main/java/com/maniac/mod/net/Net.java b/src/main/java/com/maniac/mod/net/Net.java
+index 5dff55d..1cf7379 100644
+--- a/src/main/java/com/maniac/mod/net/Net.java
++++ b/src/main/java/com/maniac/mod/net/Net.java
+@@ -83,10 +83,37 @@ public final class Net {
+     }
+ 
+     public record StatsLine(String label,int count,int coins) {}
+-    public record Stats(String role,String outcome,int durationSec,java.util.List<StatsLine> lines,java.util.List<String> modifiers,int total,int balance) implements CustomPayload {
+-        public static final Id<Stats> ID=new Id<>(Identifier.of("maniac","stats"));
+-        public static final PacketCodec<RegistryByteBuf,Stats> CODEC=PacketCodec.of((p,b)->{b.writeString(p.role);b.writeString(p.outcome);b.writeVarInt(p.durationSec);b.writeVarInt(p.lines.size());for(var l:p.lines){b.writeString(l.label);b.writeVarInt(l.count);b.writeVarInt(l.coins);}b.writeVarInt(p.modifiers.size());for(String m:p.modifiers)b.writeString(m);b.writeVarInt(p.total);b.writeVarInt(p.balance);},b->{String role=b.readString(),out=b.readString();int dur=b.readVarInt(),n=b.readVarInt();java.util.List<StatsLine> ls=new java.util.ArrayList<>();for(int i=0;i<n;i++)ls.add(new StatsLine(b.readString(),b.readVarInt(),b.readVarInt()));int m=b.readVarInt();java.util.List<String> mods=new java.util.ArrayList<>();for(int i=0;i<m;i++)mods.add(b.readString());return new Stats(role,out,dur,ls,mods,b.readVarInt(),b.readVarInt());});
+-        @Override public Id<? extends CustomPayload> getId(){return ID;}
++    /** Round summary. team: "0name" died, "1name" survived, "2name" escaped; goal is empty when everything is bought. */
++    public record Stats(String role, String outcome, int durationSec, java.util.List<StatsLine> lines,
++                        java.util.List<String> modifiers, int total, int balance, boolean maniacWon,
++                        java.util.List<String> team, String goal, int goalPrice) implements CustomPayload {
++        public static final Id<Stats> ID = new Id<>(Identifier.of("maniac", "stats"));
++        public static final PacketCodec<RegistryByteBuf, Stats> CODEC = PacketCodec.of(Stats::write, Stats::read);
++        void write(RegistryByteBuf b) {
++            b.writeString(role); b.writeString(outcome); b.writeVarInt(durationSec);
++            b.writeVarInt(lines.size());
++            for (StatsLine l : lines) { b.writeString(l.label); b.writeVarInt(l.count); b.writeVarInt(l.coins); }
++            b.writeVarInt(modifiers.size());
++            for (String m : modifiers) b.writeString(m);
++            b.writeVarInt(total); b.writeVarInt(balance); b.writeBoolean(maniacWon);
++            b.writeVarInt(team.size());
++            for (String m : team) b.writeString(m);
++            b.writeString(goal); b.writeVarInt(goalPrice);
++        }
++        static Stats read(RegistryByteBuf b) {
++            String role = b.readString(), outcome = b.readString();
++            int duration = b.readVarInt();
++            var lines = new java.util.ArrayList<StatsLine>();
++            for (int i = b.readVarInt(); i > 0; i--) lines.add(new StatsLine(b.readString(), b.readVarInt(), b.readVarInt()));
++            var mods = new java.util.ArrayList<String>();
++            for (int i = b.readVarInt(); i > 0; i--) mods.add(b.readString());
++            int total = b.readVarInt(), balance = b.readVarInt();
++            boolean maniacWon = b.readBoolean();
++            var team = new java.util.ArrayList<String>();
++            for (int i = b.readVarInt(); i > 0; i--) team.add(b.readString());
++            return new Stats(role, outcome, duration, lines, mods, total, balance, maniacWon, team, b.readString(), b.readVarInt());
++        }
++        @Override public Id<? extends CustomPayload> getId() { return ID; }
+     }
+ 
+     /** Client → server action. */
+diff --git a/src/main/java/com/maniac/mod/shop/Shop.java b/src/main/java/com/maniac/mod/shop/Shop.java
+index 85b6363..dafd85c 100644
+--- a/src/main/java/com/maniac/mod/shop/Shop.java
++++ b/src/main/java/com/maniac/mod/shop/Shop.java
+@@ -104,6 +104,22 @@ public final class Shop {
+         wallet.save();
+     }
+ 
++    /** Cheapest upgrade the player can still buy for the given side, as {title + level, price}. */
++    public java.util.Map.Entry<String, Integer> nextGoal(java.util.UUID id, boolean maniac) {
++        Wallet.Profile pr = wallet.get(id);
++        String title = "";
++        int price = 0;
++        for (Offer o : offers) {
++            if (!o.upgrade || maniac != java.util.List.of("adrenaline", "tenacity", "trapmaster").contains(o.id)) continue;
++            int have = o.get.applyAsInt(pr);
++            if (have < o.max() && (price == 0 || o.price(have) < price)) {
++                title = o.title + " ур. " + (have + 1);
++                price = o.price(have);
++            }
++        }
++        return java.util.Map.entry(title, price);
++    }
++
+     /** Copies permanent upgrades into the round state. */
+     public void applyUpgrades(ServerPlayerEntity p, Game.PState s) {
+         Wallet.Profile pr = wallet.get(p.getUuid());

@@ -1,0 +1,181 @@
+diff --git a/src/client/java/com/maniac/mod/client/StatsScreen.java b/src/client/java/com/maniac/mod/client/StatsScreen.java
+index 1d0c0bf..c10d076 100644
+--- a/src/client/java/com/maniac/mod/client/StatsScreen.java
++++ b/src/client/java/com/maniac/mod/client/StatsScreen.java
+@@ -1,12 +1,22 @@
+ package com.maniac.mod.client;
+ 
+ import com.maniac.mod.net.Net;
++import net.minecraft.client.MinecraftClient;
+ import net.minecraft.client.gui.DrawContext;
+ import net.minecraft.client.gui.screen.Screen;
++import net.minecraft.client.gui.screen.ingame.InventoryScreen;
++import net.minecraft.text.OrderedText;
+ import net.minecraft.text.Text;
+ 
++import java.util.ArrayList;
++import java.util.List;
++
++import static com.maniac.mod.client.UiKit.*;
++
+ /** Non-pausing round summary. */
+ public final class StatsScreen extends Screen {
++    private static final int W = 430, H = 262, TOP = 28, CARD = 214;
++    private static final int HEADER = 0xFF465762;
+     private final Net.Stats stats;
+     private boolean lobbySeen;
+ 
+@@ -24,33 +34,86 @@ public final class StatsScreen extends Screen {
+     }
+ 
+     @Override
+-    public void render(DrawContext ctx, int mx, int my, float delta) {
+-        renderBackground(ctx, mx, my, delta);
+-        int w = 330;
+-        int h = Math.min(300, 146 + stats.lines().size() * 14 + stats.modifiers().size() * 12);
+-        int x = (width - w) / 2, y = (height - h) / 2;
+-        int color = stats.role().trim().equals("МАНЬЯК") ? 0xFFEF4444 : 0xFF4ADE80;
+-        UiKit.plate(ctx, x, y, w, h, 1, true);
+-        UiKit.frame(ctx, x, y, w, h, color);
+-        ctx.drawCenteredTextWithShadow(textRenderer, Text.literal(stats.outcome()), width / 2, y + 14, color);
+-        ctx.drawCenteredTextWithShadow(textRenderer,
+-                Text.literal(stats.role() + " · " + stats.durationSec() / 60 + ":" + String.format("%02d", stats.durationSec() % 60)),
+-                width / 2, y + 30, UiKit.DIM);
+-
+-        int yy = y + 52;
+-        for (Net.StatsLine line : stats.lines()) {
+-            ctx.drawTextWithShadow(textRenderer, line.label() + " ×" + line.count(), x + 18, yy, UiKit.TEXT);
+-            ctx.drawTextWithShadow(textRenderer, "+" + line.coins(), x + w - 58, yy, UiKit.AMBER);
+-            yy += 14;
++    public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
++        var mc = MinecraftClient.getInstance();
++        ctx.fill(0, 0, width, height, 0xB8101116);
++        float scale = Math.min(1f, Math.min((width - 8f) / W, (height - 8f) / H));
++        float left = (width - W * scale) / 2, up = (height - H * scale) / 2;
++        boolean maniac = stats.role().trim().equals("МАНЬЯК");
++
++        ctx.getMatrices().push();
++        ctx.getMatrices().translate(left, up, 0);
++        ctx.getMatrices().scale(scale, scale, 1);
++        ctx.fill(0, 0, W, H, 0xFF232327);
++        frame(ctx, 0, 0, W, H, EDGE_OUT);
++        frame(ctx, 1, 1, W - 2, H - 2, EDGE_IN);
++        ctx.fill(9, 5, W - 9, 7, RUST);
++        text(ctx, textRenderer, "ИТОГИ РАУНДА", 10, 13, TEXT);
++        textFit(ctx, textRenderer, stats.outcome(), 94, 13, 240, AMBER);
++        textRight(ctx, textRenderer, "ESC", W - 10, 13, DIM);
++
++        framed(ctx, textRenderer, 8, TOP, 74, CARD, "ПЕРСОНАЖ", HEADER);
++        if (mc.player != null) textFit(ctx, textRenderer, mc.player.getName().getString(), 13, TOP + 185, 64, TEXT);
++        ctx.fill(13, TOP + 197, 77, TOP + 209, maniac ? RUST : 0xFF2E9E57);
++        ctx.drawText(textRenderer, stats.role(), 45 - textRenderer.getWidth(stats.role()) / 2, TOP + 199, 0xFFFFFFFF, false);
++        earnings(ctx);
++        total(ctx);
++        text(ctx, textRenderer, "Монеты тратятся в магазине в лобби", 86, TOP + 220, DIM);
++        ctx.getMatrices().pop();
++
++        if (mc.player != null)
++            InventoryScreen.drawEntity(ctx, Math.round(left + 12 * scale), Math.round(up + (TOP + 30) * scale),
++                    Math.round(left + 74 * scale), Math.round(up + (TOP + 180) * scale),
++                    Math.max(8, Math.round(46 * scale)), 0.0625f, mouseX, mouseY, mc.player);
++    }
++
++    private void earnings(DrawContext ctx) {
++        framed(ctx, textRenderer, 86, TOP, 214, CARD, "НАЧИСЛЕНИЯ", HEADER);
++        List<OrderedText> mods = new ArrayList<>();
++        for (String mod : stats.modifiers()) mods.addAll(textRenderer.wrapLines(Text.literal(mod), 200));
++
++        int modsTop = TOP + CARD - 8 - mods.size() * 10;
++        int fit = Math.max(1, (modsTop - 5 - (TOP + 15)) / 13);
++        List<Net.StatsLine> lines = stats.lines();
++        int shown = lines.size() <= fit ? lines.size() : fit - 1;
++        int y = TOP + 15;
++        for (int i = 0; i < shown; i++, y += 13) {
++            Net.StatsLine line = lines.get(i);
++            row(ctx, y, line.label() + (line.count() > 1 ? " ×" + line.count() : ""), line.coins());
+         }
+-        for (String mod : stats.modifiers()) {
+-            ctx.drawTextWithShadow(textRenderer, mod, x + 18, yy, UiKit.DIM);
+-            yy += 12;
++        if (shown < lines.size()) {
++            int rest = 0;
++            for (int i = shown; i < lines.size(); i++) rest += lines.get(i).coins();
++            row(ctx, y, "Ещё " + (lines.size() - shown), rest);
+         }
+-        yy = Math.min(y + h - 36, yy + 8);
+-        ctx.drawCenteredTextWithShadow(textRenderer, Text.literal("ИТОГО +" + stats.total()), width / 2, yy, UiKit.AMBER);
+-        ctx.drawCenteredTextWithShadow(textRenderer,
+-                Text.literal("Баланс: " + stats.balance() + " ⛃  ·  ESC — закрыть"), width / 2, y + h - 18, UiKit.TEXT);
+-        super.render(ctx, mx, my, delta);
++        ctx.fill(92, modsTop - 4, 294, modsTop - 3, EDGE_IN);
++        for (int i = 0; i < mods.size(); i++)
++            ctx.drawTextWithShadow(textRenderer, mods.get(i), 92, modsTop + i * 10, DIM);
++    }
++
++    private void row(DrawContext ctx, int y, String label, int coins) {
++        inset(ctx, 90, y, 206, 12);
++        textFit(ctx, textRenderer, label, 94, y + 2, 164, TEXT);
++        textRight(ctx, textRenderer, "+" + coins, 292, y + 2, AMBER);
++    }
++
++    private void total(DrawContext ctx) {
++        framed(ctx, textRenderer, 304, TOP, 118, CARD, "ИТОГО", RUST);
++        String sum = "+" + stats.total();
++        ctx.getMatrices().push();
++        ctx.getMatrices().translate(363 - textRenderer.getWidth(sum) * 1.5f, TOP + 30, 0);
++        ctx.getMatrices().scale(3, 3, 1);
++        text(ctx, textRenderer, sum, 0, 0, AMBER);
++        ctx.getMatrices().pop();
++        String caption = "монет получено";
++        text(ctx, textRenderer, caption, 363 - textRenderer.getWidth(caption) / 2, TOP + 60, DIM);
++
++        inset(ctx, 309, TOP + 80, 108, 24);
++        text(ctx, textRenderer, "Баланс", 313, TOP + 83, DIM);
++        textRight(ctx, textRenderer, stats.balance() + " ⛃", 413, TOP + 93, AMBER);
++        inset(ctx, 309, TOP + 110, 108, 14);
++        text(ctx, textRenderer, "Раунд", 313, TOP + 113, DIM);
++        textRight(ctx, textRenderer, String.format("%d:%02d", stats.durationSec() / 60, stats.durationSec() % 60),
++                413, TOP + 113, TEXT);
+     }
+ }
+diff --git a/src/main/java/com/maniac/mod/game/Game.java b/src/main/java/com/maniac/mod/game/Game.java
+index 78bfbfb..a45ff5c 100644
+--- a/src/main/java/com/maniac/mod/game/Game.java
++++ b/src/main/java/com/maniac/mod/game/Game.java
+@@ -928,6 +928,7 @@ public final class Game {
+             String roleName=s.survivorSide?"ВЫЖИВШИЙ":"МАНЬЯК";
+             if(ServerPlayNetworking.canSend(p,Net.Stats.ID))ServerPlayNetworking.send(p,new Net.Stats(roleName.trim(),reason,elapsed/20,lines,mods,earned,shop.wallet.get(p.getUuid()).coins));
+         }
++        for (UUID id : players.keySet()) if (server.getPlayerManager().getPlayer(id) == null) shop.payLeft(id);
+         for (ServerPlayerEntity p : online()) {
+             if (!players.containsKey(p.getUuid())) continue;
+             title(p, maniacWon ? "МАНЬЯК ПОБЕДИЛ" : "ВЫЖИВШИЕ ПОБЕДИЛИ", maniacWon ? 0xE03030 : 0x40D080, reason);
+diff --git a/src/main/java/com/maniac/mod/shop/Shop.java b/src/main/java/com/maniac/mod/shop/Shop.java
+index cba223a..85b6363 100644
+--- a/src/main/java/com/maniac/mod/shop/Shop.java
++++ b/src/main/java/com/maniac/mod/shop/Shop.java
+@@ -86,13 +86,24 @@ public final class Shop {
+         g.notice(p, "+"+paid+" ⛃ за "+why, 1);
+     }
+ 
++    private static final int MIN_COINS = 5, MIN_COINS_LEFT = 3;
++
+     public int finalizeRound(ServerPlayerEntity p, Game.PState s, double early) {
+         int total=(int)Math.floor(s.roundEarned*early);
+         long roundLength=(long)g.cfg.gameMinutes*60*20;
+         if(early<1&&s.deathTick>=0&&s.deathTick<roundLength/3)total=Math.max(3,Math.min(10,total));
++        if (total < MIN_COINS) {
++            s.ledger.computeIfAbsent("Участие в раунде", k -> new int[]{1, 0})[1] += MIN_COINS - total;
++            total = MIN_COINS;
++        }
+         Wallet.Profile pr=wallet.get(p.getUuid()); pr.coins+=total; wallet.save(); syncCoins(p,total); return total;
+     }
+ 
++    public void payLeft(java.util.UUID id) {
++        wallet.get(id).coins += MIN_COINS_LEFT;
++        wallet.save();
++    }
++
+     /** Copies permanent upgrades into the round state. */
+     public void applyUpgrades(ServerPlayerEntity p, Game.PState s) {
+         Wallet.Profile pr = wallet.get(p.getUuid());
