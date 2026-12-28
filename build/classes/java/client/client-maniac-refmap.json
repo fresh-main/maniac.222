@@ -34,9 +34,16 @@
     "com/maniac/mod/mixin/client/KeyboardInputMixin": {
       "tick": "Lnet/minecraft/class_743;method_3129(ZF)V"
     },
+    "com/maniac/mod/mixin/client/MenuPoseMixin": {
+      "setAngles(Lnet/minecraft/client/render/entity/state/PlayerEntityRenderState;)V": "Lnet/minecraft/class_591;method_62110(Lnet/minecraft/class_10055;)V"
+    },
     "com/maniac/mod/mixin/client/MinecraftClientMixin": {
       "handleInputEvents": "Lnet/minecraft/class_310;method_1508()V",
       "setScreen": "Lnet/minecraft/class_310;method_1507(Lnet/minecraft/class_437;)V"
+    },
+    "com/maniac/mod/mixin/client/RotatingPanoramaMixin": {
+      "Lnet/minecraft/client/gui/CubeMapRenderer;draw(Lnet/minecraft/client/MinecraftClient;FFF)V": "Lnet/minecraft/class_751;method_3156(Lnet/minecraft/class_310;FFF)V",
+      "render": "Lnet/minecraft/class_766;method_3317(Lnet/minecraft/class_332;IIFF)V"
     },
     "com/maniac/mod/mixin/client/StaticBlockDisplayDispatcherMixin": {
       "render(Lnet/minecraft/entity/Entity;DDDFLnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;I)V": "Lnet/minecraft/class_898;method_62424(Lnet/minecraft/class_1297;DDDFLnet/minecraft/class_4587;Lnet/minecraft/class_4597;I)V"
@@ -78,9 +85,16 @@
       "com/maniac/mod/mixin/client/KeyboardInputMixin": {
         "tick": "Lnet/minecraft/class_743;method_3129(ZF)V"
       },
+      "com/maniac/mod/mixin/client/MenuPoseMixin": {
+        "setAngles(Lnet/minecraft/client/render/entity/state/PlayerEntityRenderState;)V": "Lnet/minecraft/class_591;method_62110(Lnet/minecraft/class_10055;)V"
+      },
       "com/maniac/mod/mixin/client/MinecraftClientMixin": {
         "handleInputEvents": "Lnet/minecraft/class_310;method_1508()V",
         "setScreen": "Lnet/minecraft/class_310;method_1507(Lnet/minecraft/class_437;)V"
+      },
+      "com/maniac/mod/mixin/client/RotatingPanoramaMixin": {
+        "Lnet/minecraft/client/gui/CubeMapRenderer;draw(Lnet/minecraft/client/MinecraftClient;FFF)V": "Lnet/minecraft/class_751;method_3156(Lnet/minecraft/class_310;FFF)V",
+        "render": "Lnet/minecraft/class_766;method_3317(Lnet/minecraft/class_332;IIFF)V"
       },
       "com/maniac/mod/mixin/client/StaticBlockDisplayDispatcherMixin": {
         "render(Lnet/minecraft/entity/Entity;DDDFLnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;I)V": "Lnet/minecraft/class_898;method_62424(Lnet/minecraft/class_1297;DDDFLnet/minecraft/class_4587;Lnet/minecraft/class_4597;I)V"

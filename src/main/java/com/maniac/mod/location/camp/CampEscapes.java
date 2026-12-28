@@ -172,7 +172,8 @@ public final class CampEscapes {
                 if (!survivor) return ActionResult.FAIL;
                 if (truckFuel >= 3) { g.notice(p, "Бак полон", 0); break; }
                 if (!mid.equals("fuel")) { g.notice(p, "Нужна канистра топлива (" + truckFuel + "/3)", 3); break; }
-                g.consumeHeld(p); truckFuel++;
+                if (!g.pourFuel(p, "truck", "Заправка грузовика")) break;
+                truckFuel++;
                 Ents.playAt(w, Camp.TRUCK_FUEL, "minecraft:item.bucket.empty", 1, 0.8f);
                 g.notice(p, "Грузовик заправлен: " + truckFuel + "/3", 1);
             }
@@ -209,11 +210,12 @@ public final class CampEscapes {
                 }
                 if (boatFuel < 3) {
                     if (!mid.equals("fuel")) { g.notice(p, "Мотору нужно топливо (" + boatFuel + "/3)", 3); break; }
-                    g.consumeHeld(p); boatFuel++;
+                    if (!g.pourFuel(p, "boat", "Заправка лодки")) break;
+                    boatFuel++;
                     g.notice(p, "Лодка заправлена: " + boatFuel + "/3", 1);
                     break;
                 }
-                if (s.role == Role.PEACEFUL) departBoat(w, p);
+                if (s.role == Role.PEACEFUL && !g.stillPouring(p, "boat")) departBoat(w, p);
             }
             case "boat_seat_0", "boat_seat_1", "boat_seat_2", "boat_seat_3" -> {
                 if (s.role != Role.PEACEFUL) return ActionResult.FAIL;
@@ -271,7 +273,7 @@ public final class CampEscapes {
             int lvl = a ? genA : genB;
             if (lvl >= 3) { g.notice(p, "Генератор заправлен", 0); return ActionResult.FAIL; }
             if (!Items.mid(h).equals("fuel")) { g.notice(p, "Генератору нужно топливо (" + lvl + "/3)", 3); return ActionResult.FAIL; }
-            g.consumeHeld(p);
+            if (!g.pourFuel(p, a ? "genA" : "genB", "Заправка генератора")) return ActionResult.SUCCESS;
             lvl++;
             if (a) genA = lvl; else genB = lvl;
             w.setBlockState(pos, Blocks.WATER_CAULDRON.getDefaultState().with(LeveledCauldronBlock.LEVEL, lvl));

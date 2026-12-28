@@ -120,6 +120,18 @@ final class UiKit {
     }
 
     /** Segments 3 pixels wide with a 1 pixel gap, centred in the given width. */
+    /** Bar of exactly n cells, one per meaningful unit. */
+    static void cells(DrawContext ctx, int x, int y, int w, int h, float f, int color, int n) {
+        n = Math.max(1, n);
+        float cf = MathHelper.clamp(f, 0, 1);
+        int lit = cf <= 0 ? 0 : Math.max(1, Math.round(cf * n));
+        for (int i = 0; i < n; i++) {
+            int a = x + i * w / n, b = x + (i + 1) * w / n - 1;
+            ctx.fill(a, y, b, y + h, i < lit ? color : CELL);
+            if (i < lit) ctx.fill(a, y, b, y + 1, 0x50FFFFFF);
+        }
+    }
+
     static void segBar(DrawContext ctx, int x, int y, int w, int h, float f, int color) {
         int n = Math.max(1, (w + 1) / 4);
         float cf = MathHelper.clamp(f, 0, 1);

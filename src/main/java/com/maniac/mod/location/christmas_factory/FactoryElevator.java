@@ -65,7 +65,7 @@ public class FactoryElevator {
         floors[1] = new Floor("первый этаж", 14, new BlockPos(-143, 15, -18));
         floors[2] = new Floor("второй этаж", 23, new BlockPos(-143, 24, -18));
         floors[3] = new Floor("???", 30, new BlockPos(-143, 31, -18));
-        floors[4] = new Floor("чердак", 37, new BlockPos(-143, 38, -18));
+        floors[4] = new Floor("чердак", 38, new BlockPos(-143, 39, -18));
         bounds = new CabinBounds[1];
         bounds[0] = new CabinBounds(-146, -145, -18, -15, 3);
     }
@@ -228,6 +228,8 @@ public class FactoryElevator {
             if (aboard) riders.add(p);
         }
         double next = currentY < targetY ? Math.min(currentY + 0.1, targetY) : Math.max(currentY - 0.1, targetY);
+        // Snap to the floor: summed 0.1 steps stop just short of it and the cabin floor lands a block low.
+        if (Math.abs(next - targetY) < 0.001) next = targetY;
         double delta = next - currentY;
         currentY = next;
         if (panel != null) panel.updateScreen(w);
@@ -288,7 +290,7 @@ public class FactoryElevator {
             int lvl = a ? genA : genB;
             if (lvl >= 3) { g.notice(p, "Генератор заправлен", 0); return ActionResult.FAIL; }
             if (!Items.mid(h).equals("fuel")) { g.notice(p, "Генератору нужно топливо (" + lvl + "/3)", 3); return ActionResult.FAIL; }
-            g.consumeHeld(p);
+            if (!g.pourFuel(p, a ? "genA" : "genB", "Заправка генератора")) return ActionResult.SUCCESS;
             lvl++;
             if (a) genA = lvl; else genB = lvl;
             w.setBlockState(pos, Blocks.WATER_CAULDRON.getDefaultState().with(LeveledCauldronBlock.LEVEL, lvl));

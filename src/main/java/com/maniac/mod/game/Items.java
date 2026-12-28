@@ -82,11 +82,31 @@ public final class Items {
         return s;
     }
 
+    public static int fill(ItemStack s) {
+        NbtCompound n = data(s);
+        return n.contains("fill") ? n.getInt("fill") : 100;
+    }
+
+    public static void setFill(ItemStack s, int fill) {
+        NbtCompound n = data(s);
+        n.putInt("fill", fill);
+        setData(s, n);
+    }
+
+    /** Remaining durability of an item that has one, otherwise -1. */
+    public static int percent(ItemStack s) {
+        NbtCompound n = data(s);
+        if (mid(s).equals("fuel")) return fill(s);
+        if (n.contains("dur")) return n.getInt("dur") * 100 / 4;
+        if (n.getInt("max") > 1) return n.getInt("uses") * 100 / n.getInt("max");
+        return -1;
+    }
+
     public static float worldLift(ItemStack s) {
         var model = s.get(DataComponentTypes.ITEM_MODEL);
         String id = model == null ? "" : model.getPath();
-        boolean raised = id.equals("medicaments") || id.startsWith("kluch_") && !id.equals("kluch_16");
-        return raised ? 5 / 16f : 0;
+        if (id.equals("medicaments") || id.equals("izolenta")) return 5 / 16f;
+        return id.startsWith("kluch_") && !id.equals("kluch_16") ? 3 / 16f : 0;
     }
 
     public static int weight(ItemStack s) {
@@ -141,7 +161,7 @@ public final class Items {
     }
 
     public static void crowbarLore(ItemStack s, int dur) {
-        lore(s, "Прочность: " + dur + "/4", "Удар по маньяку — 1 (оглушение 3–5 с)", "Снять доски с двери — 2", "Разобрать подъёмник — 2");
+        lore(s, "Прочность: " + dur + "/4", "Удар по маньяку — 1 (оглушение 3–5 с)", "Снять капкан — 1", "Снять доски с двери — 2", "Разобрать подъёмник — 2");
     }
 
     public static ItemStack fuel() {

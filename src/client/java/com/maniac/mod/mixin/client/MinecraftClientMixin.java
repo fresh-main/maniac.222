@@ -5,7 +5,6 @@ import com.maniac.mod.client.MenuModes;
 import com.maniac.mod.client.PlayerInventoryScreen;
 import com.maniac.mod.client.ConfigScreen;
 import com.maniac.mod.client.FactoryTerminalScreen;
-import com.maniac.mod.client.StatsScreen;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
@@ -21,7 +20,7 @@ public abstract class MinecraftClientMixin {
     @Inject(method = "setScreen", at = @At("HEAD"), cancellable = true)
     private void maniac$noContainers(Screen screen, CallbackInfo ci) {
         if (!MenuModes.allowed() && (screen instanceof PlayerInventoryScreen || screen instanceof ConfigScreen
-                || screen instanceof FactoryTerminalScreen || screen instanceof StatsScreen)) {
+                || screen instanceof FactoryTerminalScreen)) {
             ci.cancel();
             return;
         }

@@ -244,6 +244,8 @@ public final class Game {
         this.server = server;
         this.cfg = GameConfig.load(server.getSavePath(net.minecraft.util.WorldSavePath.ROOT));
         this.location = Location_reload();
+        shop.wallet = com.maniac.mod.shop.Wallet.load(com.maniac.mod.WorldData.file(server, "maniac_wallet_v2.json"));
+        vents.load(com.maniac.mod.WorldData.file(server, "maniac_vents.json"));
     }
 
     public String start() {
@@ -428,6 +430,7 @@ public final class Game {
         vents.reset(w);
         levers.reset(w);
         Crawl.dropAll(server);
+        tankPercent.clear();
         location.reset(w);
     }
 
@@ -576,6 +579,36 @@ public final class Game {
         }
     }
 
+    private final Map<String, Integer> tankPercent = new HashMap<>();
+
+    /** One step of pouring from the held canister; true when the tank has taken another full canister. */
+    public boolean pourFuel(ServerPlayerEntity p, String tank, String label) {
+        PState s = st(p);
+        String key = "fuel_" + tank;
+        if (key.equals(s.holdKey) && tick - s.holdLast < 3) return false;
+        ItemStack h = held(p);
+        int fill = Items.fill(h);
+        int have = tankPercent.getOrDefault(tank, 0);
+        int step = Math.min(5, Math.min(fill, 100 - have));
+        fill -= step;
+        have += step;
+        if (fill <= 0) consumeHeld(p);
+        else Items.setFill(h, fill);
+        s.holdKey = key; s.holdLast = tick; s.holdNeed = 100; s.holdTicks = have;
+        s.holdLabel = label + " · канистра " + fill + "%";
+        Ents.playAt(world(), p.getPos(), "minecraft:item.bucket.empty", 0.3f, 1.4f);
+        tankPercent.put(tank, have % 100);
+        return have >= 100;
+    }
+
+    /** True while the button that filled this tank is still held. */
+    public boolean stillPouring(ServerPlayerEntity p, String tank) {
+        PState s = st(p);
+        if (!("fuel_" + tank).equals(s.holdKey) || tick - s.holdLast > 6) return false;
+        s.holdLast = tick;
+        return true;
+    }
+
     void completeHold(ServerPlayerEntity p, String key) {
         ServerWorld w = world();
         switch (key) {
@@ -591,6 +624,7 @@ public final class Game {
         PState s = st(p);
         if (!isActive(p) || s.stun > 0) return ActionResult.FAIL;
         if (Items.mid(held(p)).equals("shears")) { useShears(p, held(p)); return ActionResult.SUCCESS; }
+        if (pryTrap(p, s, held(p))) return ActionResult.SUCCESS;
         if (Items.mid(held(p)).equals("stun_grenade")) { throwGrenade(p, held(p)); return ActionResult.SUCCESS; }
         ActionResult fire = lightCampfire(p, s, pos);
         if (fire != null) return fire;
@@ -605,6 +639,7 @@ public final class Game {
         PState s = st(p);
         String mid = Items.mid(stack);
         if (mid.equals("factory_fork")) return true;
+        if (isActive(p) && s.stun <= 0 && pryTrap(p, s, stack)) return true;
         if (mid.equals("radio") && s.role == Role.PEACEFUL && s.stun <= 0 && !location.policeCalled() && !throttled(p, "radio_ring")) {
             Ents.playAt(world(), p.getPos(), "minecraft:block.note_block.pling", 10, 0.5f);
             noticeRole(Role.PEACEFUL, "[Рация] Вызов полиции...", 3);
@@ -660,8 +695,9 @@ public final class Game {
                 if (len > 0.01) {
                     Vec3d center = t.a.add(t.b).multiply(0.5);
                     float yaw = (float) Math.toDegrees(Math.atan2(-dir.x, dir.z));
+                    float pitch = (float) Math.atan2(-dir.y, Math.hypot(dir.x, dir.z));
                     var cord = Ents.display(w, center, model("tripwire_cord"), ModelTransformationMode.FIXED, yaw,
-                            null, new Quaternionf(), new Vector3f(1f, 1f, (float) len));
+                            null, new Quaternionf().rotationX(pitch), new Vector3f(1f, 1f, (float) len));
                     if (cord != null) t.parts.add(cord.getUuid());
                     for (Vec3d end : new Vec3d[]{s.wireA, b}) {
                         var post = Ents.display(w, end, model("tripwire_post"), ModelTransformationMode.FIXED, yaw,
@@ -1273,7 +1309,7 @@ public final class Game {
     }
 
     public boolean canCrawl(ServerPlayerEntity p) {
-        if (!running()) return false;
+        if (!running()) return !p.isSpectator();
         PState s = players.get(p.getUuid());
         return s != null && (s.role == Role.PEACEFUL || s.role == Role.POLICE || s.role == Role.MANIAC) && !s.inCam;
     }
@@ -1362,14 +1398,14 @@ public final class Game {
         phoneSpawns.tick(world());
         shop.tick();
         if (phase == Phase.LOBBY) {
-            if (server.getTicks() % 20 == 0) for (ServerPlayerEntity lp : online()) sendLobbyInfo(lp);
+            for (ServerPlayerEntity lp : online()) sendLobbyInfo(lp, server.getTicks() % 20 == 0);
             return;
         }
         tick++;
         ServerWorld w = world();
         if (phase == Phase.ENDING) {
             if (--endTimer <= 0) stop(true);
-            else for (ServerPlayerEntity p : online()) { PState s = players.get(p.getUuid()); if (s != null && tick % 5 == 0) sendHud(p, s, false); }
+            else for (ServerPlayerEntity p : online()) { PState s = players.get(p.getUuid()); if (s != null) sendHud(p, s, false); }
             return;
         }
         elapsed++;
@@ -1399,7 +1435,7 @@ public final class Game {
             PState s = players.get(p.getUuid());
             if (s == null) continue;
             tickPlayer(w, p, s);
-            if (tick % 2 == 0) sendHud(p, s, false);
+            sendHud(p, s, false);
         }
         if (tick % 20 == 0) checkEnd();
     }
@@ -1437,7 +1473,7 @@ public final class Game {
         if (r == Role.PEACEFUL || r == Role.POLICE) {
             if (cfg.stamina) tickStamina(p, s);
             if ((blackout || cfg.darkMap) && !s.inCam) effect(p, StatusEffects.DARKNESS, 40, 0);
-            if (tick % 20 == 0) tickCarry(p, s);
+            tickCarry(p, s);
             if (s.role == Role.PEACEFUL && p.isUsingItem() && Items.mid(p.getActiveItem()).equals("radio")) radioDialogue(p);
             if (r == Role.PEACEFUL && tick % 5 == 0) tickHeartbeat(p, s);
             Box box = p.getBoundingBox();
@@ -1673,6 +1709,23 @@ public final class Game {
         else { n.putInt("uses", uses); Items.setData(stack, n); notice(p, best.kind.equals("bear") ? "Капкан обезврежен (осталось: " + uses + ")" : "Растяжка обезврежена (осталось: " + uses + ")", 1); }
     }
 
+    /** Crowbar near a bear trap removes it for one point of durability. */
+    private boolean pryTrap(ServerPlayerEntity p, PState s, ItemStack stack) {
+        if (s.role == Role.MANIAC || !Items.data(stack).getString("key").equals("crowbar")) return false;
+        Vec3d at = p.getPos().add(0, 0.3, 0);
+        Trap best = null;
+        double bd = 2.5;
+        for (Trap t : traps)
+            if (t.kind.equals("bear") && at.distanceTo(t.a) < bd) { bd = at.distanceTo(t.a); best = t; }
+        if (best == null) return false;
+        for (UUID u : best.parts) Ents.kill(world(), u);
+        traps.remove(best);
+        Ents.playAt(world(), best.a, "custom.sounds.bear_snap", 1, 1.3f);
+        spendCrowbar(p, stack, 1);
+        notice(p, "Капкан снят", 1);
+        return true;
+    }
+
     static double segDist(Vec3d p, Vec3d a, Vec3d b) {
         Vec3d ab = b.subtract(a);
         double len2 = ab.lengthSquared();
@@ -1766,9 +1819,18 @@ public final class Game {
         return true;
     }
 
+    private final Map<ServerPlayerEntity, Net.LobbyInfo> lobbySent = new WeakHashMap<>();
+
     void sendLobbyInfo(ServerPlayerEntity p) {
+        sendLobbyInfo(p, true);
+    }
+
+    private void sendLobbyInfo(ServerPlayerEntity p, boolean force) {
         if (!ServerPlayNetworking.canSend(p, Net.LobbyInfo.ID)) return;
-        ServerPlayNetworking.send(p, new Net.LobbyInfo(cfg.location, online().size(), Lobby.capacity(cfg.maniacCount), -1));
+        var info = new Net.LobbyInfo(cfg.location, online().size(), Lobby.capacity(cfg.maniacCount), -1);
+        if (!force && info.equals(lobbySent.get(p))) return;
+        lobbySent.put(p, info);
+        ServerPlayNetworking.send(p, info);
     }
 
     public void onJoin(ServerPlayerEntity p) {

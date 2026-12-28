@@ -68,6 +68,12 @@ public final class VentSystem {
 
     public VentSystem(Game g) {
         this.g = g;
+    }
+
+    public void load(java.nio.file.Path file) {
+        blocks.clear();
+        sessions.clear();
+        VentStore.open(file);
         for (VentBlock b : VentStore.load()) {
             if (b.id == null) continue;
             if (b.neighbors == null) b.neighbors = new ArrayList<>();

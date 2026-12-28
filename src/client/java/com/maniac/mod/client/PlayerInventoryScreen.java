@@ -17,7 +17,8 @@ import static com.maniac.mod.client.UiKit.*;
 
 /** Player dossier: match state or shop progress, plus the nine usable inventory slots. */
 public final class PlayerInventoryScreen extends Screen {
-    private static final int W = 430, H = 262, TOP = 28, CARD = 162, SLOT_Y = 207, SLOT_X = 22, STEP = 43;
+    private static final int W = 430, H = 262, TOP = 28, CARD = 162, SLOT_Y = 207;
+    private static final int TRAY_W = 192, TRAY_X = (W - TRAY_W * 2) / 2, SLOT_X = TRAY_X + 12, STEP = 40;
     private static final int HEADER = 0xFF465762;
     private int chosen = -1, viewed = -1;
     private float scale = 1, left, up;
@@ -51,7 +52,7 @@ public final class PlayerInventoryScreen extends Screen {
             nextRound(ctx);
         }
         int hovered = slotAt(mx, my);
-        slots(ctx, mc, hovered);
+        slots(ctx, mc);
         ctx.getMatrices().pop();
 
         InventoryScreen.drawEntity(ctx, screenX(12), screenY(TOP + 16), screenX(74), screenY(TOP + 128),
@@ -97,11 +98,11 @@ public final class PlayerInventoryScreen extends Screen {
         var hud = HudState.hud;
         int x = 93, w = 140, y = TOP + 14;
         float hp = mc.player.getHealth(), max = mc.player.getMaxHealth();
-        meter(ctx, x, y, w, "Здоровье", HudRenderer.fmt(hp) + " / " + HudRenderer.fmt(max), hp / max, RED);
+        meter(ctx, x, y, w, "Здоровье", HudRenderer.fmt(hp) + " / " + HudRenderer.fmt(max), hp / max, RED, Math.round(max / 2));
         if (hud.maxStamina() > 0) meter(ctx, x, y + 19, w, "Выносливость", hud.stamina() + " / " + hud.maxStamina(),
-                (float) hud.stamina() / hud.maxStamina(), TEAL);
+                (float) hud.stamina() / hud.maxStamina(), TEAL, 10);
         if (hud.capacity() > 0) meter(ctx, x, y + 38, w, "Вес", hud.carry() + " / " + hud.capacity(),
-                (float) hud.carry() / hud.capacity(), AMBER);
+                (float) hud.carry() / hud.capacity(), AMBER, hud.capacity());
         ctx.fill(x, TOP + 73, x + w, TOP + 74, EDGE_IN);
         text(ctx, textRenderer, "ТВОИ ПРОКАЧКИ", x, TOP + 78, DIM);
         int[] u = HudState.upgrades;
@@ -113,10 +114,10 @@ public final class PlayerInventoryScreen extends Screen {
         for (int i = 0; i < 3; i++) upgrade(ctx, x, TOP + 90 + i * 23, w, first + i, u[first + i]);
     }
 
-    private void meter(DrawContext ctx, int x, int y, int w, String name, String value, float f, int color) {
+    private void meter(DrawContext ctx, int x, int y, int w, String name, String value, float f, int color, int n) {
         text(ctx, textRenderer, name, x, y, DIM);
         textRight(ctx, textRenderer, value, x + w, y, TEXT);
-        segBar(ctx, x, y + 10, w, 5, f, color);
+        cells(ctx, x, y + 10, w, 5, f, color, n);
     }
 
     private void upgrades(DrawContext ctx) {
@@ -223,7 +224,15 @@ public final class PlayerInventoryScreen extends Screen {
             use(ctx, y + 18, "Оглушить маньяка", "−1");
             use(ctx, y + 30, "Снять доски с двери", "−2");
             use(ctx, y + 42, "Разобрать подъёмник", "−2");
+            use(ctx, y + 54, "Снять капкан", "−1");
             return;
+        }
+        if (Items.mid(stack).equals("fuel")) {
+            int fill = Items.fill(stack);
+            text(ctx, textRenderer, "Заполненность", 250, y, DIM);
+            textRight(ctx, textRenderer, fill + "%", 416, y, TEXT);
+            cells(ctx, 250, y + 11, 166, 6, fill / 100f, AMBER, 10);
+            y += 24;
         }
         if (data.contains("uses")) {
             int uses = data.getInt("uses");
@@ -258,34 +267,17 @@ public final class PlayerInventoryScreen extends Screen {
         textRight(ctx, textRenderer, cost, 416, y, AMBER);
     }
 
-    private void slots(DrawContext ctx, MinecraftClient mc, int hovered) {
+    private void slots(DrawContext ctx, MinecraftClient mc) {
         int used = 0;
         for (int i = 0; i < 9; i++) if (!mc.player.getInventory().getStack(i).isEmpty()) used++;
         text(ctx, textRenderer, "ПРЕДМЕТЫ", 10, 196, DIM);
         textRight(ctx, textRenderer, used == 0 ? "Пусто" : "Занято " + used + " из 9", W - 10, 196, DIM);
-        for (int i = 0; i < 9; i++) {
-            int x = SLOT_X + i * STEP;
-            ctx.fill(x, SLOT_Y, x + 41, SLOT_Y + 40, CELL);
-            frame(ctx, x, SLOT_Y, 41, 40, i == chosen ? AMBER : i == hovered ? TEAL : EDGE_IN);
-            text(ctx, textRenderer, Integer.toString(i + 1), x + 3, SLOT_Y + 3, DIM);
-            ItemStack stack = mc.player.getInventory().getStack(i);
-            if (stack.isEmpty()) continue;
-            ctx.getMatrices().push();
-            ctx.getMatrices().translate(x + 9, SLOT_Y + 8, 0);
-            ctx.getMatrices().scale(1.5f, 1.5f, 1);
-            ctx.drawItem(stack, 0, 0);
-            ctx.drawStackOverlay(textRenderer, stack, 0, 0);
-            ctx.getMatrices().pop();
-            int weight = Items.weight(stack);
-            if (weight > 0) {
-                ctx.getMatrices().push();
-                ctx.getMatrices().translate(0, 0, 300);
-                textRight(ctx, textRenderer, Integer.toString(weight), x + 38, SLOT_Y + 3, AMBER);
-                ctx.getMatrices().pop();
-            }
-            var data = Items.data(stack);
-            if (data.contains("dur")) bar(ctx, x + 4, SLOT_Y + 35, 33, 2, data.getInt("dur") / 4f, GREEN);
-        }
+        ctx.getMatrices().push();
+        ctx.getMatrices().translate(TRAY_X, SLOT_Y, 0);
+        ctx.getMatrices().scale(2, 2, 1);
+        HotbarRenderer.tray(ctx, textRenderer, mc, 0, 0, TRAY_W,
+                chosen >= 0 ? chosen : mc.player.getInventory().selectedSlot);
+        ctx.getMatrices().pop();
     }
 
     private static String clock(int seconds) {
@@ -293,7 +285,7 @@ public final class PlayerInventoryScreen extends Screen {
     }
 
     private int slotAt(double x, double y) {
-        if (x < SLOT_X || x >= SLOT_X + 9 * STEP || y < SLOT_Y || y >= SLOT_Y + 40) return -1;
+        if (x < SLOT_X || x >= SLOT_X + 9 * STEP || y < SLOT_Y || y >= SLOT_Y + 2 * HotbarRenderer.HEIGHT) return -1;
         return (int) (x - SLOT_X) / STEP;
     }
 

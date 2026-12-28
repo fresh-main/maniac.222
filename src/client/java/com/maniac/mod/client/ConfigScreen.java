@@ -413,7 +413,8 @@ public class ConfigScreen extends Screen {
         float f = r.max() > r.min() ? MathHelper.clamp((v - r.min()) / (float) (r.max() - r.min()), 0, 1) : 0;
         boolean active = dragging != null && dragging.row().key().equals(r.key());
         boolean hover = canEdit && mx >= rx + 8 && mx < rx + 8 + barW && my >= by - 2 && my < by + 14;
-        segBar(ctx, rx + 8, by + 3, barW, 6, f, canEdit ? (active || hover ? AMBER : RED) : DIM);
+        int steps = (r.max() - r.min()) / Math.max(1, r.step());
+        cells(ctx, rx + 8, by + 3, barW, 6, f, canEdit ? (active || hover ? AMBER : RED) : DIM, steps > 20 ? 10 : steps);
         int hx = rx + 8 + (int) ((barW - 3) * f);
         ctx.fill(hx - 2, by, hx + 5, by + 12, EDGE_OUT);
         ctx.fill(hx - 1, by + 1, hx + 4, by + 11, active || hover ? AMBER : TEXT);

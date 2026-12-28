@@ -1,0 +1,495 @@
+diff --git a/src/client/java/com/maniac/mod/client/ConfigScreen.java b/src/client/java/com/maniac/mod/client/ConfigScreen.java
+index 8cf0708..f6e43e7 100644
+--- a/src/client/java/com/maniac/mod/client/ConfigScreen.java
++++ b/src/client/java/com/maniac/mod/client/ConfigScreen.java
+@@ -413,7 +413,8 @@ public class ConfigScreen extends Screen {
+         float f = r.max() > r.min() ? MathHelper.clamp((v - r.min()) / (float) (r.max() - r.min()), 0, 1) : 0;
+         boolean active = dragging != null && dragging.row().key().equals(r.key());
+         boolean hover = canEdit && mx >= rx + 8 && mx < rx + 8 + barW && my >= by - 2 && my < by + 14;
+-        segBar(ctx, rx + 8, by + 3, barW, 6, f, canEdit ? (active || hover ? AMBER : RED) : DIM);
++        int steps = (r.max() - r.min()) / Math.max(1, r.step());
++        cells(ctx, rx + 8, by + 3, barW, 6, f, canEdit ? (active || hover ? AMBER : RED) : DIM, steps > 20 ? 10 : steps);
+         int hx = rx + 8 + (int) ((barW - 3) * f);
+         ctx.fill(hx - 2, by, hx + 5, by + 12, EDGE_OUT);
+         ctx.fill(hx - 1, by + 1, hx + 4, by + 11, active || hover ? AMBER : TEXT);
+diff --git a/src/client/java/com/maniac/mod/client/FactoryTerminalScreen.java b/src/client/java/com/maniac/mod/client/FactoryTerminalScreen.java
+index 054a1e7..486a14f 100644
+--- a/src/client/java/com/maniac/mod/client/FactoryTerminalScreen.java
++++ b/src/client/java/com/maniac/mod/client/FactoryTerminalScreen.java
+@@ -1,75 +1,117 @@
+-package com.maniac.mod.client;
+-
+-import net.minecraft.client.gui.DrawContext;
+-import net.minecraft.client.gui.screen.Screen;
+-import net.minecraft.client.gui.widget.ButtonWidget;
+-import net.minecraft.client.gui.widget.TextFieldWidget;
+-import net.minecraft.text.Text;
+-import org.lwjgl.glfw.GLFW;
+-
+-/** Director's terminal with keyboard entry and an on-screen keypad. */
+-public final class FactoryTerminalScreen extends Screen {
+-    private TextFieldWidget input;
+-    private ButtonWidget confirm;
+-    private int x, y, w, h;
+-
+-    public FactoryTerminalScreen() { super(Text.literal("Компьютер директора")); }
+-
+-    @Override protected void init() {
+-        w = Math.min(290, width - 12);
+-        h = Math.min(238, height - 8);
+-        x = (width - w) / 2;
+-        y = (height - h) / 2;
+-        int top = y + 40, keyH = Math.max(12, Math.min(23, (h - 94) / 4));
+-        int keyW = Math.min(46, (w - 36) / 3), left = width / 2 - (3 * keyW + 8) / 2;
+-        input = new TextFieldWidget(textRenderer, left, top, 3 * keyW + 8, 20, Text.literal("Код"));
+-        input.setMaxLength(5);
+-        input.setTextPredicate(s -> s.matches("[0-9]{0,5}"));
+-        input.setChangedListener(s -> { if (confirm != null) confirm.active = s.length() == 5; });
+-        addDrawableChild(input);
+-        for (int i = 0; i < 9; i++) {
+-            String digit = Integer.toString(i + 1);
+-            addDrawableChild(ButtonWidget.builder(Text.literal(digit), b -> append(digit))
+-                    .dimensions(left + (i % 3) * (keyW + 4), top + 25 + (i / 3) * (keyH + 3), keyW, keyH).build());
+-        }
+-        int last = top + 25 + 3 * (keyH + 3);
+-        addDrawableChild(ButtonWidget.builder(Text.literal("C"), b -> input.setText(""))
+-                .dimensions(left, last, keyW, keyH).build());
+-        addDrawableChild(ButtonWidget.builder(Text.literal("0"), b -> append("0"))
+-                .dimensions(left + keyW + 4, last, keyW, keyH).build());
+-        confirm = addDrawableChild(ButtonWidget.builder(Text.literal("OK"), b -> submit())
+-                .dimensions(left + 2 * (keyW + 4), last, keyW, keyH).build());
+-        confirm.active = false;
+-        setInitialFocus(input);
+-    }
+-
+-    private void append(String digit) {
+-        if (input.getText().length() < 5) input.setText(input.getText() + digit);
+-    }
+-
+-    private void submit() {
+-        if (input == null || input.getText().length() != 5) return;
+-        ManiacClient.send("factory_code", input.getText());
+-        close();
+-    }
+-
+-    @Override public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+-        if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
+-            submit();
+-            return true;
+-        }
+-        return super.keyPressed(keyCode, scanCode, modifiers);
+-    }
+-
+-    @Override public boolean shouldPause() { return false; }
+-
+-    @Override public void render(DrawContext ctx, int mx, int my, float delta) {
+-        renderBackground(ctx, mx, my, delta);
+-        UiKit.plate(ctx, x, y, w, h, 1, true);
+-        ctx.fill(x + 8, y + 8, x + w - 8, y + h - 8, 0xFF102124);
+-        UiKit.frame(ctx, x + 8, y + 8, w - 16, h - 16, 0xFF39565A);
+-        ctx.drawCenteredTextWithShadow(textRenderer, Text.literal("ТЕРМИНАЛ • ДИРЕКТОР"), width / 2, y + 14, UiKit.TEAL);
+-        ctx.drawCenteredTextWithShadow(textRenderer, Text.literal("Код разрешения"), width / 2, y + 28, UiKit.DIM);
+-        super.render(ctx, mx, my, delta);
+-    }
+-}
++package com.maniac.mod.client;
++
++import net.minecraft.client.gui.DrawContext;
++import net.minecraft.client.gui.screen.Screen;
++import net.minecraft.text.Text;
++import org.lwjgl.glfw.GLFW;
++
++import static com.maniac.mod.client.UiKit.*;
++
++/** Director's terminal with keyboard entry and an on-screen keypad. */
++public final class FactoryTerminalScreen extends Screen {
++    private static final int W = 200, H = 236, KEY_W = 54, KEY_H = 24, KEYS_X = 15, KEYS_Y = 107;
++    private static final String[] KEYS = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "C", "0", "OK"};
++    private String code = "";
++    private float scale = 1, left, up;
++
++    public FactoryTerminalScreen() { super(Text.literal("Компьютер директора")); }
++
++    @Override public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
++        ctx.fill(0, 0, width, height, 0xB8101116);
++        scale = Math.min(1f, Math.min((width - 8f) / W, (height - 8f) / H));
++        left = (width - W * scale) / 2;
++        up = (height - H * scale) / 2;
++        int mx = (int) ((mouseX - left) / scale), my = (int) ((mouseY - up) / scale);
++        boolean full = code.length() == 5;
++
++        ctx.getMatrices().push();
++        ctx.getMatrices().translate(left, up, 0);
++        ctx.getMatrices().scale(scale, scale, 1);
++        ctx.fill(0, 0, W, H, 0xFF232327);
++        frame(ctx, 0, 0, W, H, EDGE_OUT);
++        frame(ctx, 1, 1, W - 2, H - 2, EDGE_IN);
++        ctx.fill(9, 5, W - 9, 7, RUST);
++        text(ctx, textRenderer, "КОМПЬЮТЕР ДИРЕКТОРА", 10, 13, TEXT);
++        ctx.fill(W - 16, 14, W - 10, 20, full ? GREEN : AMBER);
++
++        framed(ctx, textRenderer, 8, 26, 184, 74, "ДОСТУП ЗАПРЕЩЁН", 0xFF465762);
++        ctx.fill(12, 40, 188, 96, 0xFF0C1F1C);
++        for (int y = 42; y < 96; y += 3) ctx.fill(12, y, 188, y + 1, 0x14000000);
++        text(ctx, textRenderer, "> Код разрешения", 17, 45, TEAL);
++        for (int i = 0; i < 5; i++) {
++            int x = 24 + i * 31;
++            inset(ctx, x, 58, 27, 28);
++            frame(ctx, x, 58, 27, 28, full ? GREEN : i == code.length() ? TEAL : EDGE_IN);
++            if (i < code.length()) {
++                ctx.getMatrices().push();
++                ctx.getMatrices().translate(x + 8, 65, 0);
++                ctx.getMatrices().scale(2, 2, 1);
++                text(ctx, textRenderer, code.substring(i, i + 1), 0, 0, full ? GREEN : TEXT);
++                ctx.getMatrices().pop();
++            } else if (i == code.length() && System.currentTimeMillis() / 400 % 2 == 0) {
++                ctx.fill(x + 8, 78, x + 19, 80, TEAL);
++            }
++        }
++
++        for (int i = 0; i < KEYS.length; i++) {
++            int x = KEYS_X + (i % 3) * (KEY_W + 4), y = KEYS_Y + (i / 3) * (KEY_H + 4);
++            boolean enabled = i != 11 || full;
++            boolean hover = enabled && keyAt(mx, my) == i;
++            ctx.fill(x, y, x + KEY_W, y + KEY_H, hover ? 0xFF55545A : 0xFF3A393F);
++            frame(ctx, x, y, KEY_W, KEY_H, hover ? TEAL : EDGE_OUT);
++            ctx.fill(x + 1, y + 1, x + KEY_W - 1, y + 2, 0x30FFFFFF);
++            int color = i == 9 ? RED : i == 11 ? (full ? GREEN : DIM) : TEXT;
++            text(ctx, textRenderer, KEYS[i], x + (KEY_W - textRenderer.getWidth(KEYS[i])) / 2, y + 8, color);
++        }
++        String hint = "Enter — ввод   Esc — выход";
++        text(ctx, textRenderer, hint, (W - textRenderer.getWidth(hint)) / 2, 222, DIM);
++        ctx.getMatrices().pop();
++    }
++
++    private int keyAt(int x, int y) {
++        for (int i = 0; i < KEYS.length; i++) {
++            int kx = KEYS_X + (i % 3) * (KEY_W + 4), ky = KEYS_Y + (i / 3) * (KEY_H + 4);
++            if (x >= kx && x < kx + KEY_W && y >= ky && y < ky + KEY_H) return i;
++        }
++        return -1;
++    }
++
++    private void append(char digit) {
++        if (code.length() < 5) code += digit;
++    }
++
++    private void submit() {
++        if (code.length() != 5) return;
++        ManiacClient.send("factory_code", code);
++        close();
++    }
++
++    @Override public boolean mouseClicked(double mouseX, double mouseY, int button) {
++        int key = button == 0 ? keyAt((int) ((mouseX - left) / scale), (int) ((mouseY - up) / scale)) : -1;
++        if (key < 0) return super.mouseClicked(mouseX, mouseY, button);
++        if (key == 9) code = "";
++        else if (key == 11) submit();
++        else append(KEYS[key].charAt(0));
++        return true;
++    }
++
++    @Override public boolean charTyped(char chr, int modifiers) {
++        if (chr < '0' || chr > '9') return false;
++        append(chr);
++        return true;
++    }
++
++    @Override public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
++        if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
++            submit();
++            return true;
++        }
++        if (keyCode == GLFW.GLFW_KEY_BACKSPACE) {
++            if (!code.isEmpty()) code = code.substring(0, code.length() - 1);
++            return true;
++        }
++        return super.keyPressed(keyCode, scanCode, modifiers);
++    }
++
++    @Override public boolean shouldPause() { return false; }
++}
+diff --git a/src/client/java/com/maniac/mod/client/HudRenderer.java b/src/client/java/com/maniac/mod/client/HudRenderer.java
+index 9193f23..82a3cb4 100644
+--- a/src/client/java/com/maniac/mod/client/HudRenderer.java
++++ b/src/client/java/com/maniac/mod/client/HudRenderer.java
+@@ -136,7 +136,8 @@ public final class HudRenderer {
+         ctx.drawText(tr, t, 0, 0, col, false);
+         ctx.getMatrices().pop();
+         float f = h.huntLeft() > 0 ? MathHelper.clamp(h.timeLeft() / (float) h.huntLeft(), 0, 1) : 0;
+-        segBar(ctx, x + 6, y + 23, w - 12, 4, f, col);
++        int minutes = h.huntLeft() / 1200;
++        cells(ctx, x + 6, y + 23, w - 12, 4, f, col, h.phase() == 1 && minutes >= 5 && minutes <= 30 ? minutes : 10);
+         return y + hgt;
+     }
+ 
+@@ -391,8 +392,8 @@ public final class HudRenderer {
+         String pct = Math.round(MathHelper.clamp(f, 0, 1) * 100) + "%";
+         int sc = ex ? ((ms / 250) % 2 == 0 ? RED : 0xFF7F1D1D) : f < 0.2f ? AMBER : 0xFF7DD3FC;
+         int bx = x + half + 8, bw = x + W - 7 - tr.getWidth(pct) - 4 - bx, by = y + (ph - 8) / 2;
+-        int[] seg = segBar5(ctx, bx, by, bw, 8, f, sc);
+-        int tx = seg[0] + Math.round(0.2f * seg[1]) * 5 - 1;
++        cells(ctx, bx, by, bw, 8, f, sc, 10);
++        int tx = bx + 2 * bw / 10 - 1;
+         ctx.fill(tx, by - 2, tx + 1, by + 10, AMBER);
+         ctx.drawTextWithShadow(tr, pct, x + W - 7 - tr.getWidth(pct), ty(y, ph), ex ? RED : TEXT);
+     }
+@@ -542,7 +543,7 @@ public final class HudRenderer {
+         String hpText = fmt(hp / 2) + "/" + fmt(maxHp / 2);
+         ctx.drawTextWithShadow(tr, hpText, px + 21, ty(py, m.panelH()), TEXT);
+         int barX = px + 25 + tr.getWidth(hpText);
+-        segBar(ctx, barX, py + (m.panelH() - 6) / 2, px + PANEL_MIN - 8 - barX, 6, MathHelper.clamp(hp / maxHp, 0, 1), RED);
++        cells(ctx, barX, py + (m.panelH() - 6) / 2, px + PANEL_MIN - 8 - barX, 6, hp / maxHp, RED, Math.round(maxHp / 2));
+         coins(ctx, tr, sw, sh, m, mc);
+     }
+ 
+diff --git a/src/client/java/com/maniac/mod/client/MenuPose.java b/src/client/java/com/maniac/mod/client/MenuPose.java
+new file mode 100644
+index 0000000..11ec84a
+--- /dev/null
++++ b/src/client/java/com/maniac/mod/client/MenuPose.java
+@@ -0,0 +1,9 @@
++package com.maniac.mod.client;
++
++/** Mood of the character currently being drawn in a menu; 0 outside that draw call. */
++public final class MenuPose {
++    public static final int JOY = 1, SAD = 2;
++    public static int mood;
++
++    private MenuPose() {}
++}
+diff --git a/src/client/java/com/maniac/mod/client/PlayerInventoryScreen.java b/src/client/java/com/maniac/mod/client/PlayerInventoryScreen.java
+index 78ad8ca..8c8a824 100644
+--- a/src/client/java/com/maniac/mod/client/PlayerInventoryScreen.java
++++ b/src/client/java/com/maniac/mod/client/PlayerInventoryScreen.java
+@@ -98,11 +98,11 @@ public final class PlayerInventoryScreen extends Screen {
+         var hud = HudState.hud;
+         int x = 93, w = 140, y = TOP + 14;
+         float hp = mc.player.getHealth(), max = mc.player.getMaxHealth();
+-        meter(ctx, x, y, w, "Здоровье", HudRenderer.fmt(hp) + " / " + HudRenderer.fmt(max), hp / max, RED);
++        meter(ctx, x, y, w, "Здоровье", HudRenderer.fmt(hp) + " / " + HudRenderer.fmt(max), hp / max, RED, Math.round(max / 2));
+         if (hud.maxStamina() > 0) meter(ctx, x, y + 19, w, "Выносливость", hud.stamina() + " / " + hud.maxStamina(),
+-                (float) hud.stamina() / hud.maxStamina(), TEAL);
++                (float) hud.stamina() / hud.maxStamina(), TEAL, 10);
+         if (hud.capacity() > 0) meter(ctx, x, y + 38, w, "Вес", hud.carry() + " / " + hud.capacity(),
+-                (float) hud.carry() / hud.capacity(), AMBER);
++                (float) hud.carry() / hud.capacity(), AMBER, hud.capacity());
+         ctx.fill(x, TOP + 73, x + w, TOP + 74, EDGE_IN);
+         text(ctx, textRenderer, "ТВОИ ПРОКАЧКИ", x, TOP + 78, DIM);
+         int[] u = HudState.upgrades;
+@@ -114,10 +114,10 @@ public final class PlayerInventoryScreen extends Screen {
+         for (int i = 0; i < 3; i++) upgrade(ctx, x, TOP + 90 + i * 23, w, first + i, u[first + i]);
+     }
+ 
+-    private void meter(DrawContext ctx, int x, int y, int w, String name, String value, float f, int color) {
++    private void meter(DrawContext ctx, int x, int y, int w, String name, String value, float f, int color, int n) {
+         text(ctx, textRenderer, name, x, y, DIM);
+         textRight(ctx, textRenderer, value, x + w, y, TEXT);
+-        segBar(ctx, x, y + 10, w, 5, f, color);
++        cells(ctx, x, y + 10, w, 5, f, color, n);
+     }
+ 
+     private void upgrades(DrawContext ctx) {
+@@ -231,7 +231,7 @@ public final class PlayerInventoryScreen extends Screen {
+             int fill = Items.fill(stack);
+             text(ctx, textRenderer, "Заполненность", 250, y, DIM);
+             textRight(ctx, textRenderer, fill + "%", 416, y, TEXT);
+-            segBar(ctx, 250, y + 11, 166, 6, fill / 100f, AMBER);
++            cells(ctx, 250, y + 11, 166, 6, fill / 100f, AMBER, 10);
+             y += 24;
+         }
+         if (data.contains("uses")) {
+diff --git a/src/client/java/com/maniac/mod/client/StatsScreen.java b/src/client/java/com/maniac/mod/client/StatsScreen.java
+index e794d68..f5b4af3 100644
+--- a/src/client/java/com/maniac/mod/client/StatsScreen.java
++++ b/src/client/java/com/maniac/mod/client/StatsScreen.java
+@@ -3,6 +3,7 @@ package com.maniac.mod.client;
+ import com.maniac.mod.net.Net;
+ import net.minecraft.client.MinecraftClient;
+ import net.minecraft.client.gui.DrawContext;
++import net.minecraft.client.network.OtherClientPlayerEntity;
+ import net.minecraft.client.gui.screen.Screen;
+ import net.minecraft.client.gui.screen.ingame.InventoryScreen;
+ import net.minecraft.component.DataComponentTypes;
+@@ -22,6 +23,7 @@ public final class StatsScreen extends Screen {
+     private final Net.Stats stats;
+     private final long opened = System.currentTimeMillis();
+     private boolean lobbySeen;
++    private OtherClientPlayerEntity doll;
+ 
+     public StatsScreen(Net.Stats stats) {
+         super(Text.literal("Итоги раунда"));
+@@ -68,14 +70,31 @@ public final class StatsScreen extends Screen {
+         textRight(ctx, textRenderer, "ESC", W - 10, 248, DIM);
+         ctx.getMatrices().pop();
+ 
+-        if (mc.player != null) {
+-            int hop = won && time % 1200 < 300 ? (int) (Math.sin((time % 1200) / 300.0 * Math.PI) * 6) : 0;
++        if (mc.player != null && mc.world != null) {
++            boolean sad = !won || stats.team().contains("0" + mc.player.getName().getString());
++            int hop = !sad && time % 1200 < 300 ? (int) (Math.sin((time % 1200) / 300.0 * Math.PI) * 6) : 0;
++            if (doll == null) doll = doll(mc);
++            MenuPose.mood = sad ? MenuPose.SAD : MenuPose.JOY;
+             InventoryScreen.drawEntity(ctx, Math.round(left + 12 * scale), Math.round(up + (66 - hop) * scale),
+                     Math.round(left + 78 * scale), Math.round(up + (180 - hop) * scale),
+-                    Math.max(8, Math.round(44 * scale)), 0.0625f, mouseX, mouseY, mc.player);
++                    Math.max(8, Math.round(44 * scale)), 0.0625f, mouseX, mouseY, doll);
++            MenuPose.mood = 0;
+         }
+     }
+ 
++    /** A stand-in wearing the player's skin, so a spectator is still drawn as a whole body. */
++    private static OtherClientPlayerEntity doll(MinecraftClient mc) {
++        var own = mc.player;
++        return new OtherClientPlayerEntity(mc.world, own.getGameProfile()) {
++            {
++                getDataTracker().set(PLAYER_MODEL_PARTS, own.getDataTracker().get(PLAYER_MODEL_PARTS));
++            }
++
++            @Override public boolean isSpectator() { return false; }
++            @Override public boolean shouldRenderName() { return false; }
++        };
++    }
++
+     private void banner(DrawContext ctx, long time, boolean won) {
+         int y = 10 - Math.round(4 * (1 - ease(time, 0, 350)));
+         int color = won ? GREEN : RED;
+@@ -206,7 +225,7 @@ public final class StatsScreen extends Screen {
+         textFit(ctx, textRenderer, stats.goal(), 92, 195,
+                 236 - textRenderer.getWidth(value), enough ? GREEN : TEXT);
+         textRight(ctx, textRenderer, value, 330, 195, AMBER);
+-        segBar(ctx, 92, 205, 238, 5, have / price, enough ? GREEN : AMBER);
++        cells(ctx, 92, 205, 238, 5, have / price, enough ? GREEN : AMBER, 10);
+     }
+ 
+     private void modifiers(DrawContext ctx) {
+diff --git a/src/client/java/com/maniac/mod/client/UiKit.java b/src/client/java/com/maniac/mod/client/UiKit.java
+index 65708f4..cf1a970 100644
+--- a/src/client/java/com/maniac/mod/client/UiKit.java
++++ b/src/client/java/com/maniac/mod/client/UiKit.java
+@@ -120,6 +120,18 @@ final class UiKit {
+     }
+ 
+     /** Segments 3 pixels wide with a 1 pixel gap, centred in the given width. */
++    /** Bar of exactly n cells, one per meaningful unit. */
++    static void cells(DrawContext ctx, int x, int y, int w, int h, float f, int color, int n) {
++        n = Math.max(1, n);
++        float cf = MathHelper.clamp(f, 0, 1);
++        int lit = cf <= 0 ? 0 : Math.max(1, Math.round(cf * n));
++        for (int i = 0; i < n; i++) {
++            int a = x + i * w / n, b = x + (i + 1) * w / n - 1;
++            ctx.fill(a, y, b, y + h, i < lit ? color : CELL);
++            if (i < lit) ctx.fill(a, y, b, y + 1, 0x50FFFFFF);
++        }
++    }
++
+     static void segBar(DrawContext ctx, int x, int y, int w, int h, float f, int color) {
+         int n = Math.max(1, (w + 1) / 4);
+         float cf = MathHelper.clamp(f, 0, 1);
+diff --git a/src/client/java/com/maniac/mod/mixin/client/MenuPoseMixin.java b/src/client/java/com/maniac/mod/mixin/client/MenuPoseMixin.java
+new file mode 100644
+index 0000000..66d1ff6
+--- /dev/null
++++ b/src/client/java/com/maniac/mod/mixin/client/MenuPoseMixin.java
+@@ -0,0 +1,38 @@
++package com.maniac.mod.mixin.client;
++
++import com.maniac.mod.client.MenuPose;
++import net.minecraft.client.render.entity.model.BipedEntityModel;
++import net.minecraft.client.render.entity.model.PlayerEntityModel;
++import net.minecraft.client.render.entity.state.PlayerEntityRenderState;
++import org.spongepowered.asm.mixin.Mixin;
++import org.spongepowered.asm.mixin.injection.At;
++import org.spongepowered.asm.mixin.injection.Inject;
++import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
++
++/** Joy and sadness animations for the character on the results screen. */
++@Mixin(PlayerEntityModel.class)
++public abstract class MenuPoseMixin {
++    @Inject(method = "setAngles(Lnet/minecraft/client/render/entity/state/PlayerEntityRenderState;)V",
++            at = @At("TAIL"), require = 0)
++    private void maniac$mood(PlayerEntityRenderState state, CallbackInfo ci) {
++        if (MenuPose.mood == 0) return;
++        var model = (BipedEntityModel<?>) (Object) this;
++        double t = System.currentTimeMillis() % 100000 / 1000.0;
++        if (MenuPose.mood == MenuPose.JOY) {
++            float wave = (float) Math.sin(t * 9) * 0.3f;
++            model.rightArm.pitch = -2.8f + wave;
++            model.leftArm.pitch = -2.8f - wave;
++            model.rightArm.roll = 0.35f;
++            model.leftArm.roll = -0.35f;
++            model.head.pitch = -0.2f;
++        } else {
++            float breath = (float) Math.sin(t * 1.6) * 0.04f;
++            model.rightArm.pitch = -0.15f + breath;
++            model.leftArm.pitch = -0.15f + breath;
++            model.rightArm.roll = 0.02f;
++            model.leftArm.roll = -0.02f;
++            model.head.pitch = 0.6f + breath;
++            model.head.yaw = (float) Math.sin(t * 2.2) * 0.25f;
++        }
++    }
++}
+diff --git a/src/client/java/com/maniac/mod/mixin/client/MinecraftClientMixin.java b/src/client/java/com/maniac/mod/mixin/client/MinecraftClientMixin.java
+index 22717e5..aed48b5 100644
+--- a/src/client/java/com/maniac/mod/mixin/client/MinecraftClientMixin.java
++++ b/src/client/java/com/maniac/mod/mixin/client/MinecraftClientMixin.java
+@@ -5,7 +5,6 @@ import com.maniac.mod.client.MenuModes;
+ import com.maniac.mod.client.PlayerInventoryScreen;
+ import com.maniac.mod.client.ConfigScreen;
+ import com.maniac.mod.client.FactoryTerminalScreen;
+-import com.maniac.mod.client.StatsScreen;
+ import net.minecraft.client.MinecraftClient;
+ import net.minecraft.client.gui.screen.Screen;
+ import net.minecraft.client.gui.screen.ingame.HandledScreen;
+@@ -21,7 +20,7 @@ public abstract class MinecraftClientMixin {
+     @Inject(method = "setScreen", at = @At("HEAD"), cancellable = true)
+     private void maniac$noContainers(Screen screen, CallbackInfo ci) {
+         if (!MenuModes.allowed() && (screen instanceof PlayerInventoryScreen || screen instanceof ConfigScreen
+-                || screen instanceof FactoryTerminalScreen || screen instanceof StatsScreen)) {
++                || screen instanceof FactoryTerminalScreen)) {
+             ci.cancel();
+             return;
+         }
+diff --git a/src/client/resources/maniac.client.mixins.json b/src/client/resources/maniac.client.mixins.json
+index b053f71..74d3a4a 100644
+--- a/src/client/resources/maniac.client.mixins.json
++++ b/src/client/resources/maniac.client.mixins.json
+@@ -1 +1 @@
+-{"required":true,"package":"com.maniac.mod.mixin.client","compatibilityLevel":"JAVA_21","client":["InGameHudMixin","CorpseItemDisplayRendererMixin","BlockDisplayDistanceMixin","StaticBlockDisplayDispatcherMixin","CameraViewMixin","CameraMouseMixin","MinecraftClientMixin","ChatHudMixin","ChatScreenMixin"],"injectors":{"defaultRequire":1}}
++{"required":true,"package":"com.maniac.mod.mixin.client","compatibilityLevel":"JAVA_21","client":["InGameHudMixin","CorpseItemDisplayRendererMixin","BlockDisplayDistanceMixin","StaticBlockDisplayDispatcherMixin","CameraViewMixin","CameraMouseMixin","MinecraftClientMixin","ChatHudMixin","ChatScreenMixin","MenuPoseMixin"],"injectors":{"defaultRequire":1}}
+diff --git a/src/main/java/com/maniac/mod/location/christmas_factory/FactoryElevator.java b/src/main/java/com/maniac/mod/location/christmas_factory/FactoryElevator.java
+index cab4b37..fe16177 100644
+--- a/src/main/java/com/maniac/mod/location/christmas_factory/FactoryElevator.java
++++ b/src/main/java/com/maniac/mod/location/christmas_factory/FactoryElevator.java
+@@ -228,6 +228,8 @@ public class FactoryElevator {
+             if (aboard) riders.add(p);
+         }
+         double next = currentY < targetY ? Math.min(currentY + 0.1, targetY) : Math.max(currentY - 0.1, targetY);
++        // Snap to the floor: summed 0.1 steps stop just short of it and the cabin floor lands a block low.
++        if (Math.abs(next - targetY) < 0.001) next = targetY;
+         double delta = next - currentY;
+         currentY = next;
+         if (panel != null) panel.updateScreen(w);
+diff --git a/src/main/java/com/maniac/mod/location/christmas_factory/FactoryElevatorPanel.java b/src/main/java/com/maniac/mod/location/christmas_factory/FactoryElevatorPanel.java
+index b630565..f82af18 100644
+--- a/src/main/java/com/maniac/mod/location/christmas_factory/FactoryElevatorPanel.java
++++ b/src/main/java/com/maniac/mod/location/christmas_factory/FactoryElevatorPanel.java
+@@ -72,7 +72,7 @@ final class FactoryElevatorPanel {
+         if (center == null || elevator.buttonsInside.containsKey(index)) return;
+         double x = index == 4 ? 8 : index % 2 == 0 ? 4.5 : 11.5;
+         double y = index < 2 ? 8.7 : index < 4 ? 5.5 : 2.3;
+-        Vec3d key = point(x, y, 10.4);
++        Vec3d key = point(x, y, 10.4).add(0, 0, 3 / 16.0);
+         var hit = Ents.interaction(world, key.add(0, -0.15, 0), 0.25f, 0.28f);
+         if (hit == null) return;
+         elevator.buttonsInside.put(index, hit.getUuid());
+@@ -80,7 +80,7 @@ final class FactoryElevatorPanel {
+         var model = Ents.display(world, key, elevator.g.model("elevator_panel_key_" + index),
+                 ModelTransformationMode.FIXED, yaw, null, new Quaternionf(), new Vector3f(0.19f, 0.19f, 0.16f));
+         if (model != null) elevator.buttonDecorations.add(model.getUuid());
+-        text(world, point(x, y - 1.35, 11.4), Text.literal(elevator.floors[index].name()), 0.20f, 0x262B40);
++        text(world, point(x, y - 1.35, 11.4).add(0, 0, 3 / 16.0), Text.literal(elevator.floors[index].name()), 0.20f, 0x262B40);
+     }
+ 
+     private DisplayEntity.TextDisplayEntity text(ServerWorld world, Vec3d pos, Text value, float scale, int color) {

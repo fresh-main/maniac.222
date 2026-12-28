@@ -42,6 +42,7 @@ public class ManiacClient implements ClientModInitializer {
                         return net.minecraft.util.Identifier.of("maniac", "composite_model_cache");
                     }
                     @Override public void reload(net.minecraft.resource.ResourceManager manager) {
+                        MenuPanoramas.reload(manager);
                         net.minecraft.client.MinecraftClient.getInstance().execute(() -> {
                             com.maniac.mod.client.render.CompositeModelRenderer.clear();
                             com.maniac.mod.client.render.CompositeModel2Renderer.clear();

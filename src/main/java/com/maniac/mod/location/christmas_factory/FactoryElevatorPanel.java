@@ -72,7 +72,7 @@ final class FactoryElevatorPanel {
         if (center == null || elevator.buttonsInside.containsKey(index)) return;
         double x = index == 4 ? 8 : index % 2 == 0 ? 4.5 : 11.5;
         double y = index < 2 ? 8.7 : index < 4 ? 5.5 : 2.3;
-        Vec3d key = point(x, y, 10.4);
+        Vec3d key = point(x, y, 10.4).add(0, 0, 3 / 16.0);
         var hit = Ents.interaction(world, key.add(0, -0.15, 0), 0.25f, 0.28f);
         if (hit == null) return;
         elevator.buttonsInside.put(index, hit.getUuid());
@@ -80,7 +80,7 @@ final class FactoryElevatorPanel {
         var model = Ents.display(world, key, elevator.g.model("elevator_panel_key_" + index),
                 ModelTransformationMode.FIXED, yaw, null, new Quaternionf(), new Vector3f(0.19f, 0.19f, 0.16f));
         if (model != null) elevator.buttonDecorations.add(model.getUuid());
-        text(world, point(x, y - 1.35, 11.4), Text.literal(elevator.floors[index].name()), 0.20f, 0x262B40);
+        text(world, point(x, y - 1.35, 11.4).add(0, 0, 3 / 16.0), Text.literal(elevator.floors[index].name()), 0.20f, 0x262B40);
     }
 
     private DisplayEntity.TextDisplayEntity text(ServerWorld world, Vec3d pos, Text value, float scale, int color) {

@@ -1,0 +1,282 @@
+diff --git a/src/client/java/com/maniac/mod/client/HotbarRenderer.java b/src/client/java/com/maniac/mod/client/HotbarRenderer.java
+index 345279a..f5b5709 100644
+--- a/src/client/java/com/maniac/mod/client/HotbarRenderer.java
++++ b/src/client/java/com/maniac/mod/client/HotbarRenderer.java
+@@ -82,10 +82,23 @@ public final class HotbarRenderer {
+             int ix = x0 + i * 20 + 2, iy = y + 3;
+             ctx.drawItem(st, ix, iy);
+             ctx.drawStackOverlay(tr, st, ix, iy);
++            int percent = com.maniac.mod.game.Items.percent(st);
++            if (percent >= 0) percent(ctx, tr, percent, ix + 8, iy + 12);
+         }
+         return new Rect(x, y, trayW, HEIGHT);
+     }
+ 
++    private static void percent(DrawContext ctx, TextRenderer tr, int percent, int cx, int y) {
++        String s = percent + "%";
++        ctx.getMatrices().push();
++        ctx.getMatrices().translate(cx, y, 300);
++        ctx.getMatrices().scale(0.5f, 0.5f, 1);
++        int w = tr.getWidth(s);
++        ctx.fill(-w / 2 - 1, -1, w / 2 + 2, 9, 0xD0101114);
++        ctx.drawTextWithShadow(tr, s, -w / 2, 0, percent > 50 ? GREEN : percent > 25 ? AMBER : RED);
++        ctx.getMatrices().pop();
++    }
++
+     /** Octagonal 20x20 socket (corners cut by 3): bezel, recessed floor, inner bevel; the selected one glows teal. */
+     static void socket(DrawContext ctx, int cx, int cy, boolean lit) {
+         int bezel = lit ? 0xFF4FD6C8 : 0xFF6B6E76;
+diff --git a/src/client/java/com/maniac/mod/client/HudRenderer.java b/src/client/java/com/maniac/mod/client/HudRenderer.java
+index e977c73..9193f23 100644
+--- a/src/client/java/com/maniac/mod/client/HudRenderer.java
++++ b/src/client/java/com/maniac/mod/client/HudRenderer.java
+@@ -114,6 +114,7 @@ public final class HudRenderer {
+             panel(ctx, tr, h, sw, sh, m, panelW, dt, ms);
+             extras(ctx, tr, pl, sw, sh, m, panelW, armor);
+             center(ctx, tr, h, sw, sh, m);
++            if (h.holdProgress() <= 0 && mc.currentScreen == null) itemName(ctx, tr, mc, sw, sh, m);
+         }
+         coins(ctx, tr, sw, sh, m, mc);
+     }
+@@ -445,6 +446,22 @@ public final class HudRenderer {
+         if (hint != null) hintPlate(ctx, tr, sw, sh, hint, sh / 2 + 14, m.plateH());
+     }
+ 
++    /** Name of the lying item under the crosshair. */
++    static void itemName(DrawContext ctx, TextRenderer tr, MinecraftClient mc, int sw, int sh, Metrics m) {
++        if (mc.world == null || !(mc.crosshairTarget instanceof net.minecraft.util.hit.EntityHitResult hit)
++                || !(hit.getEntity() instanceof net.minecraft.entity.decoration.InteractionEntity target)) return;
++        for (var display : mc.world.getEntitiesByClass(net.minecraft.entity.decoration.DisplayEntity.ItemDisplayEntity.class,
++                target.getBoundingBox().expand(0.1, 0.5, 0.1),
++                d -> Math.abs(d.getX() - target.getX()) < 0.05 && Math.abs(d.getZ() - target.getZ()) < 0.05)) {
++            var stack = display.getStackReference(0).get();
++            if (com.maniac.mod.game.Items.mid(stack).isEmpty()) continue;
++            int percent = com.maniac.mod.game.Items.percent(stack);
++            String name = stack.getName().getString() + (percent >= 0 ? " · " + percent + "%" : "");
++            hintPlate(ctx, tr, sw, sh, name, sh / 2 + 14, m.plateH());
++            return;
++        }
++    }
++
+     static void hintPlate(DrawContext ctx, TextRenderer tr, int sw, int sh, String text, int y, int ph) {
+         int w = tr.getWidth(text) + 14, x = sw / 2 - w / 2;
+         plate(ctx, x, y, w, ph, 1f, false);
+diff --git a/src/client/java/com/maniac/mod/client/PlayerInventoryScreen.java b/src/client/java/com/maniac/mod/client/PlayerInventoryScreen.java
+index 779e0e0..78ad8ca 100644
+--- a/src/client/java/com/maniac/mod/client/PlayerInventoryScreen.java
++++ b/src/client/java/com/maniac/mod/client/PlayerInventoryScreen.java
+@@ -224,8 +224,16 @@ public final class PlayerInventoryScreen extends Screen {
+             use(ctx, y + 18, "Оглушить маньяка", "−1");
+             use(ctx, y + 30, "Снять доски с двери", "−2");
+             use(ctx, y + 42, "Разобрать подъёмник", "−2");
++            use(ctx, y + 54, "Снять капкан", "−1");
+             return;
+         }
++        if (Items.mid(stack).equals("fuel")) {
++            int fill = Items.fill(stack);
++            text(ctx, textRenderer, "Заполненность", 250, y, DIM);
++            textRight(ctx, textRenderer, fill + "%", 416, y, TEXT);
++            segBar(ctx, 250, y + 11, 166, 6, fill / 100f, AMBER);
++            y += 24;
++        }
+         if (data.contains("uses")) {
+             int uses = data.getInt("uses");
+             charges(ctx, y, "Использований", uses, data.contains("max") ? data.getInt("max") : uses);
+diff --git a/src/main/java/com/maniac/mod/game/Game.java b/src/main/java/com/maniac/mod/game/Game.java
+index 3b00aed..3a3b0a3 100644
+--- a/src/main/java/com/maniac/mod/game/Game.java
++++ b/src/main/java/com/maniac/mod/game/Game.java
+@@ -428,6 +428,7 @@ public final class Game {
+         vents.reset(w);
+         levers.reset(w);
+         Crawl.dropAll(server);
++        tankPercent.clear();
+         location.reset(w);
+     }
+ 
+@@ -576,6 +577,36 @@ public final class Game {
+         }
+     }
+ 
++    private final Map<String, Integer> tankPercent = new HashMap<>();
++
++    /** One step of pouring from the held canister; true when the tank has taken another full canister. */
++    public boolean pourFuel(ServerPlayerEntity p, String tank, String label) {
++        PState s = st(p);
++        String key = "fuel_" + tank;
++        if (key.equals(s.holdKey) && tick - s.holdLast < 3) return false;
++        ItemStack h = held(p);
++        int fill = Items.fill(h);
++        int have = tankPercent.getOrDefault(tank, 0);
++        int step = Math.min(5, Math.min(fill, 100 - have));
++        fill -= step;
++        have += step;
++        if (fill <= 0) consumeHeld(p);
++        else Items.setFill(h, fill);
++        s.holdKey = key; s.holdLast = tick; s.holdNeed = 100; s.holdTicks = have;
++        s.holdLabel = label + " · канистра " + fill + "%";
++        Ents.playAt(world(), p.getPos(), "minecraft:item.bucket.empty", 0.3f, 1.4f);
++        tankPercent.put(tank, have % 100);
++        return have >= 100;
++    }
++
++    /** True while the button that filled this tank is still held. */
++    public boolean stillPouring(ServerPlayerEntity p, String tank) {
++        PState s = st(p);
++        if (!("fuel_" + tank).equals(s.holdKey) || tick - s.holdLast > 6) return false;
++        s.holdLast = tick;
++        return true;
++    }
++
+     void completeHold(ServerPlayerEntity p, String key) {
+         ServerWorld w = world();
+         switch (key) {
+@@ -591,6 +622,7 @@ public final class Game {
+         PState s = st(p);
+         if (!isActive(p) || s.stun > 0) return ActionResult.FAIL;
+         if (Items.mid(held(p)).equals("shears")) { useShears(p, held(p)); return ActionResult.SUCCESS; }
++        if (pryTrap(p, s, held(p))) return ActionResult.SUCCESS;
+         if (Items.mid(held(p)).equals("stun_grenade")) { throwGrenade(p, held(p)); return ActionResult.SUCCESS; }
+         ActionResult fire = lightCampfire(p, s, pos);
+         if (fire != null) return fire;
+@@ -605,6 +637,7 @@ public final class Game {
+         PState s = st(p);
+         String mid = Items.mid(stack);
+         if (mid.equals("factory_fork")) return true;
++        if (isActive(p) && s.stun <= 0 && pryTrap(p, s, stack)) return true;
+         if (mid.equals("radio") && s.role == Role.PEACEFUL && s.stun <= 0 && !location.policeCalled() && !throttled(p, "radio_ring")) {
+             Ents.playAt(world(), p.getPos(), "minecraft:block.note_block.pling", 10, 0.5f);
+             noticeRole(Role.PEACEFUL, "[Рация] Вызов полиции...", 3);
+@@ -660,8 +693,9 @@ public final class Game {
+                 if (len > 0.01) {
+                     Vec3d center = t.a.add(t.b).multiply(0.5);
+                     float yaw = (float) Math.toDegrees(Math.atan2(-dir.x, dir.z));
++                    float pitch = (float) Math.atan2(-dir.y, Math.hypot(dir.x, dir.z));
+                     var cord = Ents.display(w, center, model("tripwire_cord"), ModelTransformationMode.FIXED, yaw,
+-                            null, new Quaternionf(), new Vector3f(1f, 1f, (float) len));
++                            null, new Quaternionf().rotationX(pitch), new Vector3f(1f, 1f, (float) len));
+                     if (cord != null) t.parts.add(cord.getUuid());
+                     for (Vec3d end : new Vec3d[]{s.wireA, b}) {
+                         var post = Ents.display(w, end, model("tripwire_post"), ModelTransformationMode.FIXED, yaw,
+@@ -1673,6 +1707,23 @@ public final class Game {
+         else { n.putInt("uses", uses); Items.setData(stack, n); notice(p, best.kind.equals("bear") ? "Капкан обезврежен (осталось: " + uses + ")" : "Растяжка обезврежена (осталось: " + uses + ")", 1); }
+     }
+ 
++    /** Crowbar near a bear trap removes it for one point of durability. */
++    private boolean pryTrap(ServerPlayerEntity p, PState s, ItemStack stack) {
++        if (s.role == Role.MANIAC || !Items.data(stack).getString("key").equals("crowbar")) return false;
++        Vec3d at = p.getPos().add(0, 0.3, 0);
++        Trap best = null;
++        double bd = 2.5;
++        for (Trap t : traps)
++            if (t.kind.equals("bear") && at.distanceTo(t.a) < bd) { bd = at.distanceTo(t.a); best = t; }
++        if (best == null) return false;
++        for (UUID u : best.parts) Ents.kill(world(), u);
++        traps.remove(best);
++        Ents.playAt(world(), best.a, "custom.sounds.bear_snap", 1, 1.3f);
++        spendCrowbar(p, stack, 1);
++        notice(p, "Капкан снят", 1);
++        return true;
++    }
++
+     static double segDist(Vec3d p, Vec3d a, Vec3d b) {
+         Vec3d ab = b.subtract(a);
+         double len2 = ab.lengthSquared();
+diff --git a/src/main/java/com/maniac/mod/game/Items.java b/src/main/java/com/maniac/mod/game/Items.java
+index 808aafe..2150a53 100644
+--- a/src/main/java/com/maniac/mod/game/Items.java
++++ b/src/main/java/com/maniac/mod/game/Items.java
+@@ -82,11 +82,31 @@ public final class Items {
+         return s;
+     }
+ 
++    public static int fill(ItemStack s) {
++        NbtCompound n = data(s);
++        return n.contains("fill") ? n.getInt("fill") : 100;
++    }
++
++    public static void setFill(ItemStack s, int fill) {
++        NbtCompound n = data(s);
++        n.putInt("fill", fill);
++        setData(s, n);
++    }
++
++    /** Remaining durability of an item that has one, otherwise -1. */
++    public static int percent(ItemStack s) {
++        NbtCompound n = data(s);
++        if (mid(s).equals("fuel")) return fill(s);
++        if (n.contains("dur")) return n.getInt("dur") * 100 / 4;
++        if (n.getInt("max") > 1) return n.getInt("uses") * 100 / n.getInt("max");
++        return -1;
++    }
++
+     public static float worldLift(ItemStack s) {
+         var model = s.get(DataComponentTypes.ITEM_MODEL);
+         String id = model == null ? "" : model.getPath();
+-        boolean raised = id.equals("medicaments") || id.startsWith("kluch_") && !id.equals("kluch_16");
+-        return raised ? 5 / 16f : 0;
++        if (id.equals("medicaments") || id.equals("izolenta")) return 5 / 16f;
++        return id.startsWith("kluch_") && !id.equals("kluch_16") ? 3 / 16f : 0;
+     }
+ 
+     public static int weight(ItemStack s) {
+@@ -141,7 +161,7 @@ public final class Items {
+     }
+ 
+     public static void crowbarLore(ItemStack s, int dur) {
+-        lore(s, "Прочность: " + dur + "/4", "Удар по маньяку — 1 (оглушение 3–5 с)", "Снять доски с двери — 2", "Разобрать подъёмник — 2");
++        lore(s, "Прочность: " + dur + "/4", "Удар по маньяку — 1 (оглушение 3–5 с)", "Снять капкан — 1", "Снять доски с двери — 2", "Разобрать подъёмник — 2");
+     }
+ 
+     public static ItemStack fuel() {
+diff --git a/src/main/java/com/maniac/mod/location/camp/CampEscapes.java b/src/main/java/com/maniac/mod/location/camp/CampEscapes.java
+index 5e88562..2a2c84d 100644
+--- a/src/main/java/com/maniac/mod/location/camp/CampEscapes.java
++++ b/src/main/java/com/maniac/mod/location/camp/CampEscapes.java
+@@ -172,7 +172,8 @@ public final class CampEscapes {
+                 if (!survivor) return ActionResult.FAIL;
+                 if (truckFuel >= 3) { g.notice(p, "Бак полон", 0); break; }
+                 if (!mid.equals("fuel")) { g.notice(p, "Нужна канистра топлива (" + truckFuel + "/3)", 3); break; }
+-                g.consumeHeld(p); truckFuel++;
++                if (!g.pourFuel(p, "truck", "Заправка грузовика")) break;
++                truckFuel++;
+                 Ents.playAt(w, Camp.TRUCK_FUEL, "minecraft:item.bucket.empty", 1, 0.8f);
+                 g.notice(p, "Грузовик заправлен: " + truckFuel + "/3", 1);
+             }
+@@ -209,11 +210,12 @@ public final class CampEscapes {
+                 }
+                 if (boatFuel < 3) {
+                     if (!mid.equals("fuel")) { g.notice(p, "Мотору нужно топливо (" + boatFuel + "/3)", 3); break; }
+-                    g.consumeHeld(p); boatFuel++;
++                    if (!g.pourFuel(p, "boat", "Заправка лодки")) break;
++                    boatFuel++;
+                     g.notice(p, "Лодка заправлена: " + boatFuel + "/3", 1);
+                     break;
+                 }
+-                if (s.role == Role.PEACEFUL) departBoat(w, p);
++                if (s.role == Role.PEACEFUL && !g.stillPouring(p, "boat")) departBoat(w, p);
+             }
+             case "boat_seat_0", "boat_seat_1", "boat_seat_2", "boat_seat_3" -> {
+                 if (s.role != Role.PEACEFUL) return ActionResult.FAIL;
+@@ -271,7 +273,7 @@ public final class CampEscapes {
+             int lvl = a ? genA : genB;
+             if (lvl >= 3) { g.notice(p, "Генератор заправлен", 0); return ActionResult.FAIL; }
+             if (!Items.mid(h).equals("fuel")) { g.notice(p, "Генератору нужно топливо (" + lvl + "/3)", 3); return ActionResult.FAIL; }
+-            g.consumeHeld(p);
++            if (!g.pourFuel(p, a ? "genA" : "genB", "Заправка генератора")) return ActionResult.SUCCESS;
+             lvl++;
+             if (a) genA = lvl; else genB = lvl;
+             w.setBlockState(pos, Blocks.WATER_CAULDRON.getDefaultState().with(LeveledCauldronBlock.LEVEL, lvl));
+diff --git a/src/main/java/com/maniac/mod/location/christmas_factory/FactoryElevator.java b/src/main/java/com/maniac/mod/location/christmas_factory/FactoryElevator.java
+index 4f64f10..cab4b37 100644
+--- a/src/main/java/com/maniac/mod/location/christmas_factory/FactoryElevator.java
++++ b/src/main/java/com/maniac/mod/location/christmas_factory/FactoryElevator.java
+@@ -288,7 +288,7 @@ public class FactoryElevator {
+             int lvl = a ? genA : genB;
+             if (lvl >= 3) { g.notice(p, "Генератор заправлен", 0); return ActionResult.FAIL; }
+             if (!Items.mid(h).equals("fuel")) { g.notice(p, "Генератору нужно топливо (" + lvl + "/3)", 3); return ActionResult.FAIL; }
+-            g.consumeHeld(p);
++            if (!g.pourFuel(p, a ? "genA" : "genB", "Заправка генератора")) return ActionResult.SUCCESS;
+             lvl++;
+             if (a) genA = lvl; else genB = lvl;
+             w.setBlockState(pos, Blocks.WATER_CAULDRON.getDefaultState().with(LeveledCauldronBlock.LEVEL, lvl));

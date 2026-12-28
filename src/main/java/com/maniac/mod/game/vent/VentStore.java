@@ -2,7 +2,6 @@ package com.maniac.mod.game.vent;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import net.fabricmc.loader.api.FabricLoader;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -15,14 +14,16 @@ final class VentStore {
 
     private VentStore() {}
 
-    private static Path path() {
-        return FabricLoader.getInstance().getConfigDir().resolve("maniac_vents.json");
+    private static Path file;
+
+    static void open(Path path) {
+        file = path;
     }
 
     static List<VentBlock> load() {
         try {
-            if (Files.exists(path())) {
-                VentBlock[] blocks = GSON.fromJson(Files.readString(path()), VentBlock[].class);
+            if (file != null && Files.exists(file)) {
+                VentBlock[] blocks = GSON.fromJson(Files.readString(file), VentBlock[].class);
                 if (blocks != null) return new ArrayList<>(List.of(blocks));
             }
         } catch (Exception ignored) {
@@ -32,7 +33,7 @@ final class VentStore {
 
     static void save(Collection<VentBlock> blocks) {
         try {
-            Files.writeString(path(), GSON.toJson(blocks.toArray(new VentBlock[0])));
+            Files.writeString(file, GSON.toJson(blocks.toArray(new VentBlock[0])));
         } catch (Exception ignored) {
         }
     }

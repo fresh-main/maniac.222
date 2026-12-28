@@ -3,7 +3,6 @@ package com.maniac.mod.shop;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.reflect.TypeToken;
-import net.fabricmc.loader.api.FabricLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
@@ -22,17 +21,17 @@ public final class Wallet {
     }
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private final Map<String, Profile> profiles;
-    private Wallet(Map<String, Profile> profiles) { this.profiles = profiles; }
-    private static Path path() { return FabricLoader.getInstance().getConfigDir().resolve("maniac_wallet_v2.json"); }
-    public static Wallet load() {
+    private final Path file;
+    private Wallet(Map<String, Profile> profiles, Path file) { this.profiles = profiles; this.file = file; }
+    public static Wallet load(Path file) {
         try {
-            if (Files.exists(path())) {
-                Map<String, Profile> m = GSON.fromJson(Files.readString(path()), new TypeToken<HashMap<String, Profile>>() {}.getType());
-                if (m != null) { m.values().forEach(p -> { if (p.version != 2) { p.coins=0; p.stamina=p.sprint=p.instinct=p.crowbars=p.grenades=p.shears=p.adrenaline=p.tenacity=p.trapmaster=p.wires=p.bearTraps=0; p.version=2; } }); return new Wallet(m); }
+            if (Files.exists(file)) {
+                Map<String, Profile> m = GSON.fromJson(Files.readString(file), new TypeToken<HashMap<String, Profile>>() {}.getType());
+                if (m != null) { m.values().forEach(p -> { if (p.version != 2) { p.coins=0; p.stamina=p.sprint=p.instinct=p.crowbars=p.grenades=p.shears=p.adrenaline=p.tenacity=p.trapmaster=p.wires=p.bearTraps=0; p.version=2; } }); return new Wallet(m, file); }
             }
         } catch (Exception ignored) {}
-        return new Wallet(new HashMap<>());
+        return new Wallet(new HashMap<>(), file);
     }
-    public void save() { try { Files.writeString(path(), GSON.toJson(profiles)); } catch (Exception ignored) {} }
+    public void save() { try { Files.writeString(file, GSON.toJson(profiles)); } catch (Exception ignored) {} }
     public Profile get(UUID id) { return profiles.computeIfAbsent(id.toString(), k -> new Profile()); }
 }

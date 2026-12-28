@@ -36,8 +36,12 @@ public final class HotbarRenderer {
 
     /** Draws the tray with its bottom edge {@code bottomMargin} above the screen bottom. */
     static Rect draw(DrawContext ctx, TextRenderer tr, MinecraftClient mc, int sw, int sh, int trayW, int bottomMargin) {
+        return tray(ctx, tr, mc, sw / 2 - trayW / 2, sh - bottomMargin - HEIGHT, trayW,
+                mc.player.getInventory().selectedSlot);
+    }
+
+    static Rect tray(DrawContext ctx, TextRenderer tr, MinecraftClient mc, int x, int y, int trayW, int sel) {
         int cap = (trayW - CELLS) / 2;
-        int x = sw / 2 - trayW / 2, y = sh - bottomMargin - HEIGHT;
         ctx.fill(x + 2, y + HEIGHT, x + trayW + 1, y + HEIGHT + 2, 0x55000000);
         for (int r = 0; r < HEIGHT; r++) ctx.fill(x, y + r, x + trayW, y + r + 1, mix(0xFF3C3D43, 0xFF232428, r / (float) (HEIGHT - 1)));
         for (int i = 0; i < SPECK.length; i += 3) {
@@ -63,7 +67,6 @@ public final class HotbarRenderer {
             for (int k = 0; k < 3; k++) ctx.fill(ox + 3, y + 9 + k * 2, ox + 4, y + 10 + k * 2, 0xFF17181B);
         }
         int x0 = x + cap;
-        int sel = mc.player.getInventory().selectedSlot;
         for (int i = 0; i < 9; i++) socket(ctx, x0 + i * 20, y + 1, i == sel);
         for (int i = 1; i < 9; i++) {
             int dx = x0 + i * 20;
@@ -79,8 +82,21 @@ public final class HotbarRenderer {
             int ix = x0 + i * 20 + 2, iy = y + 3;
             ctx.drawItem(st, ix, iy);
             ctx.drawStackOverlay(tr, st, ix, iy);
+            int percent = com.maniac.mod.game.Items.percent(st);
+            if (percent >= 0) percent(ctx, tr, percent, ix + 8, iy + 12);
         }
         return new Rect(x, y, trayW, HEIGHT);
+    }
+
+    private static void percent(DrawContext ctx, TextRenderer tr, int percent, int cx, int y) {
+        String s = percent + "%";
+        ctx.getMatrices().push();
+        ctx.getMatrices().translate(cx, y, 300);
+        ctx.getMatrices().scale(0.5f, 0.5f, 1);
+        int w = tr.getWidth(s);
+        ctx.fill(-w / 2 - 1, -1, w / 2 + 2, 9, 0xD0101114);
+        ctx.drawTextWithShadow(tr, s, -w / 2, 0, percent > 50 ? GREEN : percent > 25 ? AMBER : RED);
+        ctx.getMatrices().pop();
     }
 
     /** Octagonal 20x20 socket (corners cut by 3): bezel, recessed floor, inner bevel; the selected one glows teal. */

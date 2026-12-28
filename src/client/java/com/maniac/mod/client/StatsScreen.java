@@ -3,6 +3,7 @@ package com.maniac.mod.client;
 import com.maniac.mod.net.Net;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.network.OtherClientPlayerEntity;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.ingame.InventoryScreen;
 import net.minecraft.component.DataComponentTypes;
@@ -22,6 +23,7 @@ public final class StatsScreen extends Screen {
     private final Net.Stats stats;
     private final long opened = System.currentTimeMillis();
     private boolean lobbySeen;
+    private OtherClientPlayerEntity doll;
 
     public StatsScreen(Net.Stats stats) {
         super(Text.literal("Итоги раунда"));
@@ -68,12 +70,29 @@ public final class StatsScreen extends Screen {
         textRight(ctx, textRenderer, "ESC", W - 10, 248, DIM);
         ctx.getMatrices().pop();
 
-        if (mc.player != null) {
-            int hop = won && time % 1200 < 300 ? (int) (Math.sin((time % 1200) / 300.0 * Math.PI) * 6) : 0;
+        if (mc.player != null && mc.world != null) {
+            boolean sad = !won || stats.team().contains("0" + mc.player.getName().getString());
+            int hop = !sad && time % 1200 < 300 ? (int) (Math.sin((time % 1200) / 300.0 * Math.PI) * 6) : 0;
+            if (doll == null) doll = doll(mc);
+            MenuPose.mood = sad ? MenuPose.SAD : MenuPose.JOY;
             InventoryScreen.drawEntity(ctx, Math.round(left + 12 * scale), Math.round(up + (66 - hop) * scale),
                     Math.round(left + 78 * scale), Math.round(up + (180 - hop) * scale),
-                    Math.max(8, Math.round(44 * scale)), 0.0625f, mouseX, mouseY, mc.player);
+                    Math.max(8, Math.round(44 * scale)), 0.0625f, mouseX, mouseY, doll);
+            MenuPose.mood = 0;
         }
+    }
+
+    /** A stand-in wearing the player's skin, so a spectator is still drawn as a whole body. */
+    private static OtherClientPlayerEntity doll(MinecraftClient mc) {
+        var own = mc.player;
+        return new OtherClientPlayerEntity(mc.world, own.getGameProfile()) {
+            {
+                getDataTracker().set(PLAYER_MODEL_PARTS, own.getDataTracker().get(PLAYER_MODEL_PARTS));
+            }
+
+            @Override public boolean isSpectator() { return false; }
+            @Override public boolean shouldRenderName() { return false; }
+        };
     }
 
     private void banner(DrawContext ctx, long time, boolean won) {
@@ -206,7 +225,7 @@ public final class StatsScreen extends Screen {
         textFit(ctx, textRenderer, stats.goal(), 92, 195,
                 236 - textRenderer.getWidth(value), enough ? GREEN : TEXT);
         textRight(ctx, textRenderer, value, 330, 195, AMBER);
-        segBar(ctx, 92, 205, 238, 5, have / price, enough ? GREEN : AMBER);
+        cells(ctx, 92, 205, 238, 5, have / price, enough ? GREEN : AMBER, 10);
     }
 
     private void modifiers(DrawContext ctx) {

@@ -35,7 +35,7 @@ public final class Shop {
     }
 
     final Game g;
-    public final Wallet wallet = Wallet.load();
+    public Wallet wallet;
     final List<Offer> offers = new ArrayList<>();
     final Map<String, Boolean> maniacBoard = new HashMap<>();
     final Set<UUID> spawned = new HashSet<>();
@@ -241,11 +241,21 @@ public final class Shop {
         net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(p, new com.maniac.mod.net.Net.Upgrades(new int[]{
                 pr.stamina, pr.sprint, pr.instinct, pr.adrenaline, pr.tenacity, pr.trapmaster,
                 pr.grenades, pr.shears, pr.crowbars, pr.wires, pr.bearTraps}));
+        sent.put(p, profileKey(p));
+    }
+
+    private final java.util.Map<ServerPlayerEntity, String> sent = new java.util.WeakHashMap<>();
+
+    private String profileKey(ServerPlayerEntity p) {
+        Wallet.Profile pr = wallet.get(p.getUuid());
+        return java.util.Arrays.toString(new int[]{pr.coins, pr.stamina, pr.sprint, pr.instinct, pr.adrenaline,
+                pr.tenacity, pr.trapmaster, pr.grenades, pr.shears, pr.crowbars, pr.wires, pr.bearTraps});
     }
 
     public void tick() {
-        if (g.world().getTime() % 40 == 0)
-            for (ServerPlayerEntity p : g.world().getServer().getPlayerManager().getPlayerList()) syncCoins(p, 0);
+        boolean resend = g.world().getTime() % 40 == 0;
+        for (ServerPlayerEntity p : g.world().getServer().getPlayerManager().getPlayerList())
+            if (resend || !profileKey(p).equals(sent.get(p))) syncCoins(p, 0);
         if (--checkCd > 0) return;
         checkCd = 100;
         ServerWorld w = g.world();

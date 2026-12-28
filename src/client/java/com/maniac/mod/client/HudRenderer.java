@@ -85,9 +85,10 @@ public final class HudRenderer {
         if (HudState.flag(2) && role != 2) ctx.fill(0, 0, sw, sh, 0x8C000000);
         if (h.heartbeat() > 0 && role == 1) {
             double period = h.heartbeat() == 3 ? 160.0 : h.heartbeat() == 2 ? 220.0 : 300.0;
-            float beat = (float) Math.pow(Math.max(0, Math.sin(ms / period)), 6);
-            int a = (int) ((0.15f + 0.2f * h.heartbeat()) * (0.5f + 0.5f * beat) * 255);
-            vignette(ctx, sw, sh, Math.min(255, a), 0x9B0A0A);
+            float beat = (float) Math.pow(Math.abs(Math.sin(ms / period)), 3);
+            int a = (int) (255 * (0.35f + 0.2f * h.heartbeat()) * (0.35f + 0.65f * beat));
+            vignette(ctx, sw, sh, Math.min(255, a), 0xE01212);
+            vignette(ctx, sw, sh, Math.min(255, a), 0xE01212);
         }
         if (HudState.flag(16)) vignette(ctx, sw, sh, 200, 0x101010);
         if (HudState.flag(4)) {
@@ -113,6 +114,7 @@ public final class HudRenderer {
             panel(ctx, tr, h, sw, sh, m, panelW, dt, ms);
             extras(ctx, tr, pl, sw, sh, m, panelW, armor);
             center(ctx, tr, h, sw, sh, m);
+            if (h.holdProgress() <= 0 && mc.currentScreen == null) itemName(ctx, tr, mc, sw, sh, m);
         }
         coins(ctx, tr, sw, sh, m, mc);
     }
@@ -134,7 +136,8 @@ public final class HudRenderer {
         ctx.drawText(tr, t, 0, 0, col, false);
         ctx.getMatrices().pop();
         float f = h.huntLeft() > 0 ? MathHelper.clamp(h.timeLeft() / (float) h.huntLeft(), 0, 1) : 0;
-        segBar(ctx, x + 6, y + 23, w - 12, 4, f, col);
+        int minutes = h.huntLeft() / 1200;
+        cells(ctx, x + 6, y + 23, w - 12, 4, f, col, h.phase() == 1 && minutes >= 5 && minutes <= 30 ? minutes : 10);
         return y + hgt;
     }
 
@@ -389,8 +392,8 @@ public final class HudRenderer {
         String pct = Math.round(MathHelper.clamp(f, 0, 1) * 100) + "%";
         int sc = ex ? ((ms / 250) % 2 == 0 ? RED : 0xFF7F1D1D) : f < 0.2f ? AMBER : 0xFF7DD3FC;
         int bx = x + half + 8, bw = x + W - 7 - tr.getWidth(pct) - 4 - bx, by = y + (ph - 8) / 2;
-        int[] seg = segBar5(ctx, bx, by, bw, 8, f, sc);
-        int tx = seg[0] + Math.round(0.2f * seg[1]) * 5 - 1;
+        cells(ctx, bx, by, bw, 8, f, sc, 10);
+        int tx = bx + 2 * bw / 10 - 1;
         ctx.fill(tx, by - 2, tx + 1, by + 10, AMBER);
         ctx.drawTextWithShadow(tr, pct, x + W - 7 - tr.getWidth(pct), ty(y, ph), ex ? RED : TEXT);
     }
@@ -444,6 +447,22 @@ public final class HudRenderer {
         if (hint != null) hintPlate(ctx, tr, sw, sh, hint, sh / 2 + 14, m.plateH());
     }
 
+    /** Name of the lying item under the crosshair. */
+    static void itemName(DrawContext ctx, TextRenderer tr, MinecraftClient mc, int sw, int sh, Metrics m) {
+        if (mc.world == null || !(mc.crosshairTarget instanceof net.minecraft.util.hit.EntityHitResult hit)
+                || !(hit.getEntity() instanceof net.minecraft.entity.decoration.InteractionEntity target)) return;
+        for (var display : mc.world.getEntitiesByClass(net.minecraft.entity.decoration.DisplayEntity.ItemDisplayEntity.class,
+                target.getBoundingBox().expand(0.1, 0.5, 0.1),
+                d -> Math.abs(d.getX() - target.getX()) < 0.05 && Math.abs(d.getZ() - target.getZ()) < 0.05)) {
+            var stack = display.getStackReference(0).get();
+            if (com.maniac.mod.game.Items.mid(stack).isEmpty()) continue;
+            int percent = com.maniac.mod.game.Items.percent(stack);
+            String name = stack.getName().getString() + (percent >= 0 ? " · " + percent + "%" : "");
+            hintPlate(ctx, tr, sw, sh, name, sh / 2 + 14, m.plateH());
+            return;
+        }
+    }
+
     static void hintPlate(DrawContext ctx, TextRenderer tr, int sw, int sh, String text, int y, int ph) {
         int w = tr.getWidth(text) + 14, x = sw / 2 - w / 2;
         plate(ctx, x, y, w, ph, 1f, false);
@@ -494,6 +513,7 @@ public final class HudRenderer {
         for (String[] hn : hints) w = Math.max(w, cap(tr, hn[0]) + 4 + tr.getWidth(hn[1]) + 14);
         int h = 13 + rows.size() * 11 + 11 + 4 + hints.length * 13 + 4;
         int x = MARGIN, y = sh - MARGIN - h;
+        if (x + w + 4 > sw / 2 - PANEL_MIN / 2) y = m.panelY(sh) - 4 - h;
         HudState.roleTop = y;
         framed(ctx, tr, x, y, w, h, "ЛОББИ", 0xFF2E9E57);
         int ry = y + 13;
@@ -523,7 +543,7 @@ public final class HudRenderer {
         String hpText = fmt(hp / 2) + "/" + fmt(maxHp / 2);
         ctx.drawTextWithShadow(tr, hpText, px + 21, ty(py, m.panelH()), TEXT);
         int barX = px + 25 + tr.getWidth(hpText);
-        segBar(ctx, barX, py + (m.panelH() - 6) / 2, px + PANEL_MIN - 8 - barX, 6, MathHelper.clamp(hp / maxHp, 0, 1), RED);
+        cells(ctx, barX, py + (m.panelH() - 6) / 2, px + PANEL_MIN - 8 - barX, 6, hp / maxHp, RED, Math.round(maxHp / 2));
         coins(ctx, tr, sw, sh, m, mc);
     }
 
