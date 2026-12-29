@@ -51,9 +51,7 @@ public final class StatsScreen extends Screen {
         ctx.getMatrices().push();
         ctx.getMatrices().translate(left, up, 0);
         ctx.getMatrices().scale(scale, scale, 1);
-        ctx.fill(0, 0, W, H, 0xFF232327);
-        frame(ctx, 0, 0, W, H, EDGE_OUT);
-        frame(ctx, 1, 1, W - 2, H - 2, EDGE_IN);
+        window(ctx, 0, 0, W, H);
         ctx.fill(9, 5, W - 9, 7, RUST);
         banner(ctx, time, won);
 
@@ -71,10 +69,11 @@ public final class StatsScreen extends Screen {
         ctx.getMatrices().pop();
 
         if (mc.player != null && mc.world != null) {
-            boolean sad = !won || stats.team().contains("0" + mc.player.getName().getString());
+            boolean dead = stats.team().contains("0" + mc.player.getName().getString());
+            boolean sad = !won || dead;
             int hop = !sad && time % 1200 < 300 ? (int) (Math.sin((time % 1200) / 300.0 * Math.PI) * 6) : 0;
             if (doll == null) doll = doll(mc);
-            MenuPose.mood = sad ? MenuPose.SAD : MenuPose.JOY;
+            MenuPose.mood = dead ? MenuPose.DEAD : sad ? MenuPose.SAD : MenuPose.JOY;
             InventoryScreen.drawEntity(ctx, Math.round(left + 12 * scale), Math.round(up + (66 - hop) * scale),
                     Math.round(left + 78 * scale), Math.round(up + (180 - hop) * scale),
                     Math.max(8, Math.round(44 * scale)), 0.0625f, mouseX, mouseY, doll);
@@ -151,9 +150,8 @@ public final class StatsScreen extends Screen {
             int x = x0 + (i % perRow) * (w + 3);
             int h = small ? 40 : 84;
             int y = 88 + (i / perRow) * (h + 3) + Math.round(8 * (1 - t));
-            ctx.fill(x, y, x + w, y + h, CELL);
-            frame(ctx, x, y, w, h, EDGE_IN);
-            ctx.fill(x + 1, y + 1, x + w - 1, y + 3, AMBER);
+            recess(ctx, x, y, w, h, 0xFF6B6E76, CELL);
+            ctx.fill(x + 3, y + 1, x + w - 3, y + 3, AMBER);
             String value = "+" + coins;
             if (small) {
                 text(ctx, textRenderer, value, x + (w - textRenderer.getWidth(value)) / 2, y + 7, AMBER);

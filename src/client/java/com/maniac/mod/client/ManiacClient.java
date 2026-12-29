@@ -36,6 +36,20 @@ public class ManiacClient implements ClientModInitializer {
         net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry.register(
                 com.maniac.mod.block.ModBlocks.COMPOSITE_MODEL_ENTITY,
                 context -> new com.maniac.mod.client.render.CompositeModelRenderer());
+        net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry.register(
+                com.maniac.mod.block.ModBlocks.COMPOSITE_MODEL_3_ENTITY,
+                context -> new com.maniac.mod.client.render.CompositeModel3Renderer());
+        net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry.register(
+                com.maniac.mod.block.ModBlocks.COMPOSITE_MODEL_4_ENTITY,
+                context -> new com.maniac.mod.client.render.CompositeModel4Renderer());
+        net.fabricmc.fabric.api.client.rendering.v1.BuiltinItemRendererRegistry.INSTANCE.register(
+                com.maniac.mod.block.ModBlocks.COMPOSITE_MODEL_3_ITEM,
+                (net.fabricmc.fabric.api.client.rendering.v1.BuiltinItemRendererRegistry.DynamicItemRenderer)
+                        com.maniac.mod.client.render.CompositeModel3Renderer::renderItem);
+        net.fabricmc.fabric.api.client.rendering.v1.BuiltinItemRendererRegistry.INSTANCE.register(
+                com.maniac.mod.block.ModBlocks.COMPOSITE_MODEL_4_ITEM,
+                (net.fabricmc.fabric.api.client.rendering.v1.BuiltinItemRendererRegistry.DynamicItemRenderer)
+                        com.maniac.mod.client.render.CompositeModel4Renderer::renderItem);
         net.fabricmc.fabric.api.resource.ResourceManagerHelper.get(net.minecraft.resource.ResourceType.CLIENT_RESOURCES)
                 .registerReloadListener(new net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener() {
                     @Override public net.minecraft.util.Identifier getFabricId() {
@@ -46,6 +60,8 @@ public class ManiacClient implements ClientModInitializer {
                         net.minecraft.client.MinecraftClient.getInstance().execute(() -> {
                             com.maniac.mod.client.render.CompositeModelRenderer.clear();
                             com.maniac.mod.client.render.CompositeModel2Renderer.clear();
+                            com.maniac.mod.client.render.CompositeModel3Renderer.clear();
+                            com.maniac.mod.client.render.CompositeModel4Renderer.clear();
                         });
                     }
                 });

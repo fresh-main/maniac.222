@@ -1,0 +1,359 @@
+diff --git a/src/client/java/com/maniac/mod/client/MenuPose.java b/src/client/java/com/maniac/mod/client/MenuPose.java
+index 11ec84a..18836cd 100644
+--- a/src/client/java/com/maniac/mod/client/MenuPose.java
++++ b/src/client/java/com/maniac/mod/client/MenuPose.java
+@@ -2,7 +2,7 @@ package com.maniac.mod.client;
+ 
+ /** Mood of the character currently being drawn in a menu; 0 outside that draw call. */
+ public final class MenuPose {
+-    public static final int JOY = 1, SAD = 2;
++    public static final int JOY = 1, SAD = 2, DEAD = 3;
+     public static int mood;
+ 
+     private MenuPose() {}
+diff --git a/src/client/java/com/maniac/mod/client/StatsScreen.java b/src/client/java/com/maniac/mod/client/StatsScreen.java
+index f5b4af3..1b3468b 100644
+--- a/src/client/java/com/maniac/mod/client/StatsScreen.java
++++ b/src/client/java/com/maniac/mod/client/StatsScreen.java
+@@ -71,10 +71,11 @@ public final class StatsScreen extends Screen {
+         ctx.getMatrices().pop();
+ 
+         if (mc.player != null && mc.world != null) {
+-            boolean sad = !won || stats.team().contains("0" + mc.player.getName().getString());
++            boolean dead = stats.team().contains("0" + mc.player.getName().getString());
++            boolean sad = !won || dead;
+             int hop = !sad && time % 1200 < 300 ? (int) (Math.sin((time % 1200) / 300.0 * Math.PI) * 6) : 0;
+             if (doll == null) doll = doll(mc);
+-            MenuPose.mood = sad ? MenuPose.SAD : MenuPose.JOY;
++            MenuPose.mood = dead ? MenuPose.DEAD : sad ? MenuPose.SAD : MenuPose.JOY;
+             InventoryScreen.drawEntity(ctx, Math.round(left + 12 * scale), Math.round(up + (66 - hop) * scale),
+                     Math.round(left + 78 * scale), Math.round(up + (180 - hop) * scale),
+                     Math.max(8, Math.round(44 * scale)), 0.0625f, mouseX, mouseY, doll);
+diff --git a/src/client/java/com/maniac/mod/mixin/client/MenuPoseMixin.java b/src/client/java/com/maniac/mod/mixin/client/MenuPoseMixin.java
+index 66d1ff6..865f04c 100644
+--- a/src/client/java/com/maniac/mod/mixin/client/MenuPoseMixin.java
++++ b/src/client/java/com/maniac/mod/mixin/client/MenuPoseMixin.java
+@@ -16,23 +16,87 @@ public abstract class MenuPoseMixin {
+             at = @At("TAIL"), require = 0)
+     private void maniac$mood(PlayerEntityRenderState state, CallbackInfo ci) {
+         if (MenuPose.mood == 0) return;
+-        var model = (BipedEntityModel<?>) (Object) this;
+-        double t = System.currentTimeMillis() % 100000 / 1000.0;
+-        if (MenuPose.mood == MenuPose.JOY) {
+-            float wave = (float) Math.sin(t * 9) * 0.3f;
+-            model.rightArm.pitch = -2.8f + wave;
+-            model.leftArm.pitch = -2.8f - wave;
+-            model.rightArm.roll = 0.35f;
+-            model.leftArm.roll = -0.35f;
+-            model.head.pitch = -0.2f;
++        var m = (BipedEntityModel<?>) (Object) this;
++        float t = System.currentTimeMillis() % 72000 / 1000f;
++        if (MenuPose.mood == MenuPose.JOY) joy(m, t);
++        else if (MenuPose.mood == MenuPose.SAD) sad(m, t);
++        else dead(m, t);
++    }
++
++    /** Three acts of three seconds: cheering, dancing, a spin with applause. */
++    private static void joy(BipedEntityModel<?> m, float t) {
++        int act = (int) (t / 3) % 3;
++        float in = t % 3;
++        if (act == 0) {
++            float wave = sin(t * 11) * 0.35f;
++            arms(m, -2.8f + wave, -2.8f - wave, 0, -0.45f);
++            legs(m, 0, 0, 0.12f + Math.abs(sin(t * 5)) * 0.1f);
++            m.head.pitch = -0.25f;
++        } else if (act == 1) {
++            float beat = sin(t * 8);
++            arms(m, -1.4f + 1.3f * beat, -1.4f - 1.3f * beat, 0, -0.2f);
++            legs(m, 0.6f * beat, -0.6f * beat, 0.05f);
++            m.getRootPart().yaw = sin(t * 4) * 0.45f;
++            m.head.roll = beat * 0.2f;
+         } else {
+-            float breath = (float) Math.sin(t * 1.6) * 0.04f;
+-            model.rightArm.pitch = -0.15f + breath;
+-            model.leftArm.pitch = -0.15f + breath;
+-            model.rightArm.roll = 0.02f;
+-            model.leftArm.roll = -0.02f;
+-            model.head.pitch = 0.6f + breath;
+-            model.head.yaw = (float) Math.sin(t * 2.2) * 0.25f;
++            float turn = Math.min(1, in / 1.2f);
++            m.getRootPart().yaw = (float) Math.PI * 2 * turn * turn * (3 - 2 * turn);
++            if (turn < 1) arms(m, 0, 0, 0, 1.6f);
++            else {
++                float clap = Math.abs(sin(t * 10)) * 0.45f;
++                arms(m, -1.45f, -1.45f, 0.1f - clap, 0);
++                m.head.pitch = Math.abs(sin(t * 5)) * 0.15f;
++            }
+         }
+     }
++
++    /** Head shaking, hiding the face, kicking at the floor. */
++    private static void sad(BipedEntityModel<?> m, float t) {
++        int act = (int) (t / 3) % 3;
++        float breath = sin(t * 1.8f) * 0.05f;
++        m.head.pitch = 0.55f + breath;
++        arms(m, -0.1f + breath, -0.1f + breath, 0, 0.03f);
++        if (act == 0) m.head.yaw = sin(t * 4) * 0.35f;
++        else if (act == 1) {
++            float sob = sin(t * 18) * 0.05f;
++            arms(m, -2.05f + sob, -2.05f + sob, -0.55f, 0);
++            m.head.pitch = 0.4f + sob;
++            m.head.yaw = 0;
++        } else {
++            m.head.yaw = 0.2f;
++            m.rightLeg.pitch = -Math.max(0, sin(t * 4)) * 0.7f;
++        }
++    }
++
++    /** Sitting on the floor, now and then looking up and shaking the head. */
++    private static void dead(BipedEntityModel<?> m, float t) {
++        m.getRootPart().pivotY += 10;
++        legs(m, -1.45f, -1.45f, 0.18f);
++        float breath = sin(t * 1.4f) * 0.05f;
++        arms(m, -0.55f + breath, -0.55f + breath, -0.15f, 0.05f);
++        boolean look = t % 6 > 4;
++        m.head.pitch = look ? 0 : 0.65f + breath;
++        m.head.yaw = look ? sin(t * 6) * 0.45f : 0;
++    }
++
++    private static float sin(float v) {
++        return (float) Math.sin(v);
++    }
++
++    /** Yaw and roll are given for the right arm and mirrored onto the left one. */
++    private static void arms(BipedEntityModel<?> m, float right, float left, float yaw, float roll) {
++        m.rightArm.pitch = right;
++        m.leftArm.pitch = left;
++        m.rightArm.yaw = yaw;
++        m.leftArm.yaw = -yaw;
++        m.rightArm.roll = roll;
++        m.leftArm.roll = -roll;
++    }
++
++    private static void legs(BipedEntityModel<?> m, float right, float left, float spread) {
++        m.rightLeg.pitch = right;
++        m.leftLeg.pitch = left;
++        m.rightLeg.roll = spread;
++        m.leftLeg.roll = -spread;
++    }
+ }
+diff --git a/src/main/java/com/maniac/mod/game/CameraSpawns.java b/src/main/java/com/maniac/mod/game/CameraSpawns.java
+index c05faec..7298c59 100644
+--- a/src/main/java/com/maniac/mod/game/CameraSpawns.java
++++ b/src/main/java/com/maniac/mod/game/CameraSpawns.java
+@@ -20,6 +20,8 @@ import org.joml.Vector3f;
+ public final class CameraSpawns {
+     private static final Gson JSON = new Gson();
+     public record Placement(double x, double y, double z, float yaw, float pitch, String profile) {}
++    private static final String HEAD = "{\"id\":[2080793942,-524468218,-1541115779,1949756395],"
++            + "\"properties\":[{\"name\":\"textures\",\"value\":\"eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvMTQ0MjJhODJjODk5YTljMTQ1NDM4NGQzMmNjNTRjNGFlN2ExYzRkNzI0MzBlNmU0NDZkNTNiOGIzODVlMzMwIn19fQ==\"}]}";
+     private final Game game;
+     public CameraSpawns(Game game) { this.game = game; }
+ 
+@@ -65,12 +67,13 @@ public final class CameraSpawns {
+                 view.addCommandTag("maniac_cam_" + number);
+                 world.spawnEntity(view);
+                 ItemStack head = new ItemStack(net.minecraft.item.Items.PLAYER_HEAD);
+-                var profile = ProfileComponent.CODEC.parse(JsonOps.INSTANCE,
+-                        com.google.gson.JsonParser.parseString(p.profile())).getOrThrow();
+-                head.set(DataComponentTypes.PROFILE, profile);
+-                Vec3d headPos = pos.subtract(Vec3d.fromPolar(p.pitch(), p.yaw()).multiply(0.35));
++                head.set(DataComponentTypes.PROFILE, ProfileComponent.CODEC.parse(JsonOps.INSTANCE,
++                        com.google.gson.JsonParser.parseString(HEAD)).getOrThrow());
++                Vec3d headPos = pos.subtract(Vec3d.fromPolar(p.pitch(), p.yaw()).multiply(0.45));
+                 Ents.display(world, headPos, head, ModelTransformationMode.NONE, p.yaw(), null,
+-                        new Quaternionf().rotateX((float) Math.toRadians(p.pitch())), new Vector3f(0.65f));
++                        new Quaternionf().rotateX((float) Math.toRadians(p.pitch()))
++                                .mul(new Quaternionf(-0.15860552f, 0.25140426f, 0.030394338f, 0.95431465f)),
++                        new Vector3f(1.0000045f, 1.0000049f, 1.0000046f));
+             } catch (RuntimeException exception) {
+                 org.slf4j.LoggerFactory.getLogger("maniac/cameras").warn("Invalid camera {}", entry.getKey(), exception);
+             }
+diff --git a/src/main/java/com/maniac/mod/game/CopperLights.java b/src/main/java/com/maniac/mod/game/CopperLights.java
+index d7f1d90..c7a3dfb 100644
+--- a/src/main/java/com/maniac/mod/game/CopperLights.java
++++ b/src/main/java/com/maniac/mod/game/CopperLights.java
+@@ -7,6 +7,7 @@ import net.minecraft.block.Block;
+ import net.minecraft.block.BlockState;
+ import net.minecraft.block.BulbBlock;
+ import net.minecraft.server.world.ServerWorld;
++import net.minecraft.state.property.Properties;
+ import net.minecraft.util.math.BlockPos;
+ import net.minecraft.util.math.ChunkPos;
+ import net.minecraft.world.chunk.WorldChunk;
+@@ -36,6 +37,7 @@ public final class CopperLights {
+         final Map<BlockPos, Lamp> lamps = new HashMap<>();
+         final Map<Long, java.util.Set<BlockPos>> chunks = new HashMap<>();
+         final PriorityQueue<Lamp> due = new PriorityQueue<>();
++        final java.util.Set<Long> arrived = new java.util.HashSet<>();
+ 
+         void add(BlockPos pos, long time) {
+             BlockPos key = pos.toImmutable();
+@@ -57,11 +59,76 @@ public final class CopperLights {
+         return ChunkPos.toLong(pos.getX() >> 4, pos.getZ() >> 4);
+     }
+ 
++    private static volatile boolean dark;
++    private static volatile Thread probe;
++    // Every light switched off by a blackout; true where the block's "lit" property has to be restored.
++    private static final Map<BlockPos, Boolean> dimmed = new HashMap<>();
++
++    /** True while luminance reads as zero; the thread searching for light sources still sees the real value. */
++    public static boolean blackedOut() {
++        return dark && Thread.currentThread() != probe;
++    }
++
++    public static void setDark(ServerWorld world, boolean value) {
++        if (dark == value) return;
++        dark = value;
++        WorldLights lights = WORLDS.get(world);
++        if (lights == null) return;
++        for (long key : java.util.List.copyOf(lights.chunks.keySet())) apply(world, key);
++        lights.arrived.clear();
++    }
++
++    private static void apply(ServerWorld world, long key) {
++        int cx = ChunkPos.getPackedX(key), cz = ChunkPos.getPackedZ(key);
++        WorldChunk chunk = world.getChunkManager().getWorldChunk(cx, cz);
++        if (chunk == null) return;
++        var light = world.getChunkManager().getLightingProvider();
++        if (!dark) {
++            var it = dimmed.entrySet().iterator();
++            while (it.hasNext()) {
++                var e = it.next();
++                BlockPos pos = e.getKey();
++                if (chunkKey(pos) != key) continue;
++                BlockState state = world.getBlockState(pos);
++                if (e.getValue() && state.contains(Properties.LIT)) setState(world, pos, state.with(Properties.LIT, true));
++                light.checkBlock(pos);
++                it.remove();
++            }
++            return;
++        }
++        java.util.List<BlockPos> found = new java.util.ArrayList<>();
++        probe = Thread.currentThread();
++        var sections = chunk.getSectionArray();
++        for (int i = 0; i < sections.length; i++) {
++            var section = sections[i];
++            if (section == null || !section.hasAny(s -> s.getLuminance() > 0)) continue;
++            int baseY = world.sectionIndexToCoord(i) << 4;
++            for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
++                if (section.getBlockState(x, y, z).getLuminance() > 0)
++                    found.add(new BlockPos((cx << 4) + x, baseY + y, (cz << 4) + z));
++        }
++        probe = null;
++        for (BlockPos pos : found) {
++            BlockState state = world.getBlockState(pos);
++            boolean lit = state.contains(Properties.LIT) && state.get(Properties.LIT);
++            if (lit) setState(world, pos, state.with(Properties.LIT, false));
++            dimmed.merge(pos, lit, Boolean::logicalOr);
++            light.checkBlock(pos);
++        }
++    }
++
++    private static void setState(ServerWorld world, BlockPos pos, BlockState state) {
++        world.setBlockState(pos, state, Block.NOTIFY_LISTENERS | Block.FORCE_STATE);
++    }
++
+     public static void register() {
++        ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
++            for (ServerWorld world : server.getWorlds()) setDark(world, false);
++        });
+         ServerChunkEvents.CHUNK_LOAD.register(CopperLights::load);
+         ServerChunkEvents.CHUNK_UNLOAD.register(CopperLights::unload);
+         ServerTickEvents.END_WORLD_TICK.register(CopperLights::tick);
+-        ServerLifecycleEvents.SERVER_STOPPED.register(server -> WORLDS.clear());
++        ServerLifecycleEvents.SERVER_STOPPED.register(server -> { WORLDS.clear(); dimmed.clear(); dark = false; });
+     }
+ 
+     private static void load(ServerWorld world, WorldChunk chunk) {
+@@ -69,6 +136,7 @@ public final class CopperLights {
+         long key = chunk.getPos().toLong();
+         if (lights.chunks.containsKey(key)) return;
+         lights.chunks.put(key, new java.util.HashSet<>());
++        if (dark || !dimmed.isEmpty()) lights.arrived.add(key);
+         var sections = chunk.getSectionArray();
+         int baseX = chunk.getPos().getStartX(), baseZ = chunk.getPos().getStartZ();
+         for (int i = 0; i < sections.length; i++) {
+@@ -103,6 +171,11 @@ public final class CopperLights {
+     private static void tick(ServerWorld world) {
+         WorldLights lights = WORLDS.get(world);
+         if (lights == null) return;
++        if (!lights.arrived.isEmpty()) {
++            for (long key : java.util.List.copyOf(lights.arrived)) apply(world, key);
++            lights.arrived.clear();
++        }
++        if (dark) return;
+         long now = world.getTime();
+         while (!lights.due.isEmpty() && lights.due.peek().due <= now) {
+             Lamp lamp = lights.due.poll();
+diff --git a/src/main/java/com/maniac/mod/game/Game.java b/src/main/java/com/maniac/mod/game/Game.java
+index a8c634c..676f767 100644
+--- a/src/main/java/com/maniac/mod/game/Game.java
++++ b/src/main/java/com/maniac/mod/game/Game.java
+@@ -131,7 +131,7 @@ public final class Game {
+         // traps
+         public int[] bearCd = new int[2], wireCd = new int[2]; Vec3d wireA; int wirePending;
+         public int shock, down; public boolean overweight;
+-        public int hbTier, hbT;
++        public int hbTier, hbT, redTier;
+         public String name = "";
+         // shop upgrades (copied at round start)
+         public int staminaRegenPct, instinctPct, tenacityLvl, trapmasterLvl; public double sprintAttr, adrenalinePct; double regenCarry; public boolean survivorSide;
+@@ -420,7 +420,7 @@ public final class Game {
+         Ents.wipe(w);
+         objs.clear(); traps.clear(); cameras.clear(); grenades.clear();
+         safeZonePrevious.clear();
+-        blackout = false; blackoutCd = 0; rubilnikModels.clear(); itemsGlow = 0;
++        CopperLights.setDark(world(), false); blackout = false; blackoutCd = 0; rubilnikModels.clear(); itemsGlow = 0;
+         huntLeft = policeLeft = endTimer = 0;
+         for (BlockPos pos : fires.keySet()) {
+             BlockState b = w.getBlockState(pos);
+@@ -1017,6 +1017,7 @@ public final class Game {
+     // ============================================================ blackout
+     void startBlackout() {
+         blackout = true;
++        CopperLights.setDark(world(), true);
+         setRubilnikModel("rubilnik_off");
+         for (ServerPlayerEntity p : online()) {
+             Role r = role(p);
+@@ -1036,6 +1037,7 @@ public final class Game {
+         if (!blackout) return;
+         blackout = false;
+         blackoutCd = 90 * 20;
++        CopperLights.setDark(world(), false);
+         setRubilnikModel("rubilnik_on");
+         for (ServerPlayerEntity p : online()) {
+             p.removeStatusEffect(StatusEffects.DARKNESS);
+@@ -1558,6 +1560,7 @@ public final class Game {
+     void tickHeartbeat(ServerPlayerEntity p, PState s) {
+         double best = Double.MAX_VALUE;
+         for (ServerPlayerEntity m : withRole(Role.MANIAC)) best = Math.min(best, m.squaredDistanceTo(p));
++        s.redTier = best < 4 * 4 ? 3 : best < 7 * 7 ? 2 : best < 10 * 10 ? 1 : 0;
+         int tier = best < 8 * 8 ? 3 : best < 16 * 16 ? 2 : best < 26 * 26 ? 1 : 0;
+         if (tier == 0) { s.hbTier = 0; s.hbT = 0; return; }
+         if (s.hbT > 0) s.hbT -= 5;
+@@ -1759,7 +1762,7 @@ public final class Game {
+         ServerPlayNetworking.send(p, new Net.Hud(ph, (byte) s.role.ordinal(), p.getHealth(), p.getMaxHealth(), s.stamina, staminaMax(s),
+                 left, phase == Phase.HUNT ? cfg.huntSeconds * 20 : phase == Phase.POLICE ? cfg.policeHuntSeconds * 20 : 0,
+                 withRole(Role.PEACEFUL).size(), withRole(Role.ESCAPED).size(), withRole(Role.DEAD).size(), withRole(Role.POLICE).size(),
+-                chips(s), hold, s.holdKey == null ? "" : s.holdLabel, (byte) s.hbTier,
++                chips(s), hold, s.holdKey == null ? "" : s.holdLabel, (byte) s.redTier,
+                 s.camIdx, s.camTime, cameras.size(), survivor ? carriedWeight(p) : 0, cfg.capacity, flags));
+     }
+ 
+diff --git a/src/main/java/com/maniac/mod/mixin/BlockStateLightMixin.java b/src/main/java/com/maniac/mod/mixin/BlockStateLightMixin.java
+index c8736b6..474c589 100644
+--- a/src/main/java/com/maniac/mod/mixin/BlockStateLightMixin.java
++++ b/src/main/java/com/maniac/mod/mixin/BlockStateLightMixin.java
+@@ -11,6 +11,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+ public abstract class BlockStateLightMixin {
+     @Inject(method = "getLuminance", at = @At("HEAD"), cancellable = true)
+     private void maniac$copperLight(CallbackInfoReturnable<Integer> cir) {
++        if (com.maniac.mod.game.CopperLights.blackedOut()) {
++            cir.setReturnValue(0);
++            return;
++        }
+         var state = (AbstractBlock.AbstractBlockState) (Object) this;
+         if (state.getBlock() instanceof BulbBlock) {
+             cir.setReturnValue(state.get(BulbBlock.LIT) ? 14 : 0);

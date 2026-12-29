@@ -1,0 +1,194 @@
+diff --git a/src/client/java/com/maniac/mod/client/FactoryTerminalScreen.java b/src/client/java/com/maniac/mod/client/FactoryTerminalScreen.java
+index 486a14f..ce8a925 100644
+--- a/src/client/java/com/maniac/mod/client/FactoryTerminalScreen.java
++++ b/src/client/java/com/maniac/mod/client/FactoryTerminalScreen.java
+@@ -27,9 +27,7 @@ public final class FactoryTerminalScreen extends Screen {
+         ctx.getMatrices().push();
+         ctx.getMatrices().translate(left, up, 0);
+         ctx.getMatrices().scale(scale, scale, 1);
+-        ctx.fill(0, 0, W, H, 0xFF232327);
+-        frame(ctx, 0, 0, W, H, EDGE_OUT);
+-        frame(ctx, 1, 1, W - 2, H - 2, EDGE_IN);
++        window(ctx, 0, 0, W, H);
+         ctx.fill(9, 5, W - 9, 7, RUST);
+         text(ctx, textRenderer, "КОМПЬЮТЕР ДИРЕКТОРА", 10, 13, TEXT);
+         ctx.fill(W - 16, 14, W - 10, 20, full ? GREEN : AMBER);
+@@ -40,8 +38,7 @@ public final class FactoryTerminalScreen extends Screen {
+         text(ctx, textRenderer, "> Код разрешения", 17, 45, TEAL);
+         for (int i = 0; i < 5; i++) {
+             int x = 24 + i * 31;
+-            inset(ctx, x, 58, 27, 28);
+-            frame(ctx, x, 58, 27, 28, full ? GREEN : i == code.length() ? TEAL : EDGE_IN);
++            recess(ctx, x, 58, 27, 28, full ? GREEN : i == code.length() ? TEAL : 0xFF6B6E76, 0xFF07120F);
+             if (i < code.length()) {
+                 ctx.getMatrices().push();
+                 ctx.getMatrices().translate(x + 8, 65, 0);
+@@ -57,9 +54,10 @@ public final class FactoryTerminalScreen extends Screen {
+             int x = KEYS_X + (i % 3) * (KEY_W + 4), y = KEYS_Y + (i / 3) * (KEY_H + 4);
+             boolean enabled = i != 11 || full;
+             boolean hover = enabled && keyAt(mx, my) == i;
+-            ctx.fill(x, y, x + KEY_W, y + KEY_H, hover ? 0xFF55545A : 0xFF3A393F);
+-            frame(ctx, x, y, KEY_W, KEY_H, hover ? TEAL : EDGE_OUT);
+-            ctx.fill(x + 1, y + 1, x + KEY_W - 1, y + 2, 0x30FFFFFF);
++            iron(ctx, x, y, KEY_W, KEY_H, hover ? 0xFF6A6D75 : 0xFF55585F, 0xFF35363B, 1);
++            if (hover) frame(ctx, x, y, KEY_W, KEY_H, TEAL);
++            bolt(ctx, x + 3, y + 10, 0xFF8E9098);
++            bolt(ctx, x + KEY_W - 6, y + 10, 0xFF8E9098);
+             int color = i == 9 ? RED : i == 11 ? (full ? GREEN : DIM) : TEXT;
+             text(ctx, textRenderer, KEYS[i], x + (KEY_W - textRenderer.getWidth(KEYS[i])) / 2, y + 8, color);
+         }
+diff --git a/src/client/java/com/maniac/mod/client/PlayerInventoryScreen.java b/src/client/java/com/maniac/mod/client/PlayerInventoryScreen.java
+index 8c8a824..e0da461 100644
+--- a/src/client/java/com/maniac/mod/client/PlayerInventoryScreen.java
++++ b/src/client/java/com/maniac/mod/client/PlayerInventoryScreen.java
+@@ -38,9 +38,7 @@ public final class PlayerInventoryScreen extends Screen {
+         ctx.getMatrices().push();
+         ctx.getMatrices().translate(left, up, 0);
+         ctx.getMatrices().scale(scale, scale, 1);
+-        ctx.fill(0, 0, W, H, 0xFF232327);
+-        frame(ctx, 0, 0, W, H, EDGE_OUT);
+-        frame(ctx, 1, 1, W - 2, H - 2, EDGE_IN);
++        window(ctx, 0, 0, W, H);
+         ctx.fill(9, 5, W - 9, 7, RUST);
+         header(ctx, match);
+         person(ctx, mc, match);
+@@ -198,8 +196,7 @@ public final class PlayerInventoryScreen extends Screen {
+             text(ctx, textRenderer, b, 333 - textRenderer.getWidth(b) / 2, TOP + 84, DIM);
+             return;
+         }
+-        ctx.fill(250, TOP + 16, 294, TOP + 60, CELL);
+-        frame(ctx, 250, TOP + 16, 44, 44, AMBER);
++        recess(ctx, 250, TOP + 16, 44, 44, AMBER, CELL);
+         ctx.getMatrices().push();
+         ctx.getMatrices().translate(252, TOP + 18, 0);
+         ctx.getMatrices().scale(2.5f, 2.5f, 1);
+diff --git a/src/client/java/com/maniac/mod/client/StatsScreen.java b/src/client/java/com/maniac/mod/client/StatsScreen.java
+index 1b3468b..d6a12e7 100644
+--- a/src/client/java/com/maniac/mod/client/StatsScreen.java
++++ b/src/client/java/com/maniac/mod/client/StatsScreen.java
+@@ -51,9 +51,7 @@ public final class StatsScreen extends Screen {
+         ctx.getMatrices().push();
+         ctx.getMatrices().translate(left, up, 0);
+         ctx.getMatrices().scale(scale, scale, 1);
+-        ctx.fill(0, 0, W, H, 0xFF232327);
+-        frame(ctx, 0, 0, W, H, EDGE_OUT);
+-        frame(ctx, 1, 1, W - 2, H - 2, EDGE_IN);
++        window(ctx, 0, 0, W, H);
+         ctx.fill(9, 5, W - 9, 7, RUST);
+         banner(ctx, time, won);
+ 
+@@ -152,9 +150,8 @@ public final class StatsScreen extends Screen {
+             int x = x0 + (i % perRow) * (w + 3);
+             int h = small ? 40 : 84;
+             int y = 88 + (i / perRow) * (h + 3) + Math.round(8 * (1 - t));
+-            ctx.fill(x, y, x + w, y + h, CELL);
+-            frame(ctx, x, y, w, h, EDGE_IN);
+-            ctx.fill(x + 1, y + 1, x + w - 1, y + 3, AMBER);
++            recess(ctx, x, y, w, h, 0xFF6B6E76, CELL);
++            ctx.fill(x + 3, y + 1, x + w - 3, y + 3, AMBER);
+             String value = "+" + coins;
+             if (small) {
+                 text(ctx, textRenderer, value, x + (w - textRenderer.getWidth(value)) / 2, y + 7, AMBER);
+diff --git a/src/client/java/com/maniac/mod/client/UiKit.java b/src/client/java/com/maniac/mod/client/UiKit.java
+index cf1a970..35f43ed 100644
+--- a/src/client/java/com/maniac/mod/client/UiKit.java
++++ b/src/client/java/com/maniac/mod/client/UiKit.java
+@@ -84,33 +84,82 @@ final class UiKit {
+         ctx.fill(x, y, x + 1, y + 1, alpha(0xFF9A989C, a));
+     }
+ 
+-    /** Dark metal plate with a faint brushed texture, a double edge and rivets in the corners. */
+-    static void plate(DrawContext ctx, int x, int y, int w, int h, float a, boolean rivets) {
+-        ctx.fill(x, y, x + w, y + h, alpha(PLATE, a));
+-        int stripe = alpha(STRIPE, a);
+-        for (int yy = y + 3; yy < y + h - 2; yy += 3) ctx.fill(x + 2, yy, x + w - 2, yy + 1, stripe);
++    /** Forged iron like the hotbar tray: gradient, grain, scratches, black outline and four bevels. */
++    static void iron(DrawContext ctx, int x, int y, int w, int h, int top, int bottom, float a) {
++        for (int r = 0; r < h; r++)
++            ctx.fill(x, y + r, x + w, y + r + 1, alpha(mix(top, bottom, r / (float) Math.max(1, h - 1)), a));
++        if (w > 8 && h > 8) {
++            var grain = new java.util.Random(w * 31L + h);
++            for (int i = w * h / 55; i > 0; i--) {
++                int sx = x + 2 + grain.nextInt(w - 4), sy = y + 2 + grain.nextInt(h - 4);
++                ctx.fill(sx, sy, sx + 1, sy + 1, alpha(grain.nextBoolean() ? 0x16FFFFFF : 0x1C000000, a));
++            }
++            for (int i = w * h / 1800; i > 0; i--) {
++                int sx = x + 2 + grain.nextInt(w - 6), sy = y + 2 + grain.nextInt(h - 5);
++                int tone = alpha(grain.nextBoolean() ? 0x30FFFFFF : 0x38000000, a);
++                for (int k = 0; k < 3; k++) ctx.fill(sx + k, sy + k / 2, sx + k + 1, sy + k / 2 + 1, tone);
++            }
++        }
+         frame(ctx, x, y, w, h, alpha(EDGE_OUT, a));
+-        frame(ctx, x + 1, y + 1, w - 2, h - 2, alpha(EDGE_IN, a));
+-        if (rivets && w >= 20 && h >= 16) {
+-            rivet(ctx, x + 3, y + 3, a);
+-            rivet(ctx, x + w - 5, y + 3, a);
+-            rivet(ctx, x + 3, y + h - 5, a);
+-            rivet(ctx, x + w - 5, y + h - 5, a);
++        ctx.fill(x + 1, y + 1, x + w - 1, y + 2, alpha(0x33FFFFFF, a));
++        ctx.fill(x + 1, y + 1, x + 2, y + h - 1, alpha(0x22FFFFFF, a));
++        ctx.fill(x + 1, y + h - 2, x + w - 1, y + h - 1, alpha(0x44000000, a));
++        ctx.fill(x + w - 2, y + 1, x + w - 1, y + h - 1, alpha(0x33000000, a));
++    }
++
++    /** Octagonal recess like a hotbar socket: bezel, sunken floor and inner bevel. */
++    static void recess(DrawContext ctx, int x, int y, int w, int h, int bezel, int floor) {
++        int cut = Math.min(3, Math.min(w, h) / 4);
++        for (int r = 0; r < h; r++) {
++            int in = Math.max(0, Math.max(cut - r, cut - (h - 1 - r)));
++            boolean cap = r == 0 || r == h - 1;
++            if (cap) { ctx.fill(x + in, y + r, x + w - in, y + r + 1, bezel); continue; }
++            ctx.fill(x + in, y + r, x + in + 1, y + r + 1, bezel);
++            ctx.fill(x + w - in - 1, y + r, x + w - in, y + r + 1, bezel);
++            ctx.fill(x + in + 1, y + r, x + w - in - 1, y + r + 1, floor);
++        }
++        ctx.fill(x + cut, y + 1, x + w - cut, y + 3, 0x70000000);
++        ctx.fill(x + 1, y + cut, x + 3, y + h - cut, 0x70000000);
++        ctx.fill(x + cut, y + h - 2, x + w - cut, y + h - 1, 0x26FFFFFF);
++        ctx.fill(x + w - 2, y + cut, x + w - 1, y + h - cut, 0x1AFFFFFF);
++    }
++
++    /** A menu window: an iron plate with a bolted, slotted strip down each side. */
++    static void window(DrawContext ctx, int x, int y, int w, int h) {
++        ctx.fill(x + 3, y + h, x + w + 2, y + h + 3, 0x55000000);
++        iron(ctx, x, y, w, h, 0xFF36373D, 0xFF202125, 1);
++        for (int ox : new int[]{x, x + w - 7}) {
++            iron(ctx, ox, y, 7, h, 0xFF55585F, 0xFF35363B, 1);
++            for (int by : new int[]{y + 3, y + h / 2 - 16, y + h / 2 + 13, y + h - 6}) bolt(ctx, ox + 2, by, 0xFF8E9098);
++            for (int k = -4; k <= 4; k++) ctx.fill(ox + 2, y + h / 2 + k * 2, ox + 5, y + h / 2 + k * 2 + 1,
++                    k % 2 == 0 ? 0xFF17181B : 0x22FFFFFF);
++        }
++    }
++
++    /** Iron plate with a bolt in each corner. */
++    static void plate(DrawContext ctx, int x, int y, int w, int h, float a, boolean rivets) {
++        ctx.fill(x + 2, y + h, x + w + 1, y + h + 2, alpha(0x55000000, a));
++        iron(ctx, x, y, w, h, 0xFF34353B, 0xFF222327, a);
++        if (rivets && a > 0.5f && w >= 20 && h >= 16) {
++            for (int bx : new int[]{x + 2, x + w - 5})
++                for (int by : new int[]{y + 2, y + h - 5}) bolt(ctx, bx, by, 0xFF8E9098);
+         }
+     }
+ 
+     /** Plate with a coloured title strip; the content starts 13 pixels below the top edge. */
+     static void framed(DrawContext ctx, TextRenderer tr, int x, int y, int w, int h, String title, int color) {
+         plate(ctx, x, y, w, h, 1f, true);
+-        ctx.fill(x + 2, y + 2, x + w - 2, y + 11, color);
+-        ctx.fill(x + 2, y + 2, x + w - 2, y + 3, 0x30FFFFFF);
+-        for (int k = x + 2; k < x + w - 2; k += 8) ctx.fill(k, y + 10, Math.min(k + 4, x + w - 2), y + 11, 0x40000000);
++        for (int r = 2; r < 12; r++)
++            ctx.fill(x + 2, y + r, x + w - 2, y + r + 1, mix(mix(color, 0xFFFFFFFF, 0.12f), mul(color, 0.7f), (r - 2) / 9f));
++        ctx.fill(x + 2, y + 2, x + w - 2, y + 3, 0x40FFFFFF);
++        ctx.fill(x + 2, y + 12, x + w - 2, y + 13, 0xFF0A0A0C);
++        ctx.fill(x + 2, y + 13, x + w - 2, y + 14, 0x22FFFFFF);
++        bolt(ctx, x + w - 7, y + 5, 0xFFB4B6BE);
+         ctx.drawText(tr, fit(tr, title, w - 12), x + 6, y + 3, onColor(color), false);
+     }
+ 
+     static void inset(DrawContext ctx, int x, int y, int w, int h) {
+-        ctx.fill(x, y, x + w, y + h, INSET);
+-        ctx.fill(x, y + h - 1, x + w, y + h, 0x22FFFFFF);
++        recess(ctx, x, y, w, h, 0xFF4A4C53, 0xD01A1B1F);
+     }
+ 
+     static void bar(DrawContext ctx, int x, int y, int w, int h, float f, int color) {

@@ -38,9 +38,7 @@ public final class PlayerInventoryScreen extends Screen {
         ctx.getMatrices().push();
         ctx.getMatrices().translate(left, up, 0);
         ctx.getMatrices().scale(scale, scale, 1);
-        ctx.fill(0, 0, W, H, 0xFF232327);
-        frame(ctx, 0, 0, W, H, EDGE_OUT);
-        frame(ctx, 1, 1, W - 2, H - 2, EDGE_IN);
+        window(ctx, 0, 0, W, H);
         ctx.fill(9, 5, W - 9, 7, RUST);
         header(ctx, match);
         person(ctx, mc, match);
@@ -198,8 +196,7 @@ public final class PlayerInventoryScreen extends Screen {
             text(ctx, textRenderer, b, 333 - textRenderer.getWidth(b) / 2, TOP + 84, DIM);
             return;
         }
-        ctx.fill(250, TOP + 16, 294, TOP + 60, CELL);
-        frame(ctx, 250, TOP + 16, 44, 44, AMBER);
+        recess(ctx, 250, TOP + 16, 44, 44, AMBER, CELL);
         ctx.getMatrices().push();
         ctx.getMatrices().translate(252, TOP + 18, 0);
         ctx.getMatrices().scale(2.5f, 2.5f, 1);

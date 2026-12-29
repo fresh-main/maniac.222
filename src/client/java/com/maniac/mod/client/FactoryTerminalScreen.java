@@ -27,9 +27,7 @@ public final class FactoryTerminalScreen extends Screen {
         ctx.getMatrices().push();
         ctx.getMatrices().translate(left, up, 0);
         ctx.getMatrices().scale(scale, scale, 1);
-        ctx.fill(0, 0, W, H, 0xFF232327);
-        frame(ctx, 0, 0, W, H, EDGE_OUT);
-        frame(ctx, 1, 1, W - 2, H - 2, EDGE_IN);
+        window(ctx, 0, 0, W, H);
         ctx.fill(9, 5, W - 9, 7, RUST);
         text(ctx, textRenderer, "КОМПЬЮТЕР ДИРЕКТОРА", 10, 13, TEXT);
         ctx.fill(W - 16, 14, W - 10, 20, full ? GREEN : AMBER);
@@ -40,8 +38,7 @@ public final class FactoryTerminalScreen extends Screen {
         text(ctx, textRenderer, "> Код разрешения", 17, 45, TEAL);
         for (int i = 0; i < 5; i++) {
             int x = 24 + i * 31;
-            inset(ctx, x, 58, 27, 28);
-            frame(ctx, x, 58, 27, 28, full ? GREEN : i == code.length() ? TEAL : EDGE_IN);
+            recess(ctx, x, 58, 27, 28, full ? GREEN : i == code.length() ? TEAL : 0xFF6B6E76, 0xFF07120F);
             if (i < code.length()) {
                 ctx.getMatrices().push();
                 ctx.getMatrices().translate(x + 8, 65, 0);
@@ -57,9 +54,10 @@ public final class FactoryTerminalScreen extends Screen {
             int x = KEYS_X + (i % 3) * (KEY_W + 4), y = KEYS_Y + (i / 3) * (KEY_H + 4);
             boolean enabled = i != 11 || full;
             boolean hover = enabled && keyAt(mx, my) == i;
-            ctx.fill(x, y, x + KEY_W, y + KEY_H, hover ? 0xFF55545A : 0xFF3A393F);
-            frame(ctx, x, y, KEY_W, KEY_H, hover ? TEAL : EDGE_OUT);
-            ctx.fill(x + 1, y + 1, x + KEY_W - 1, y + 2, 0x30FFFFFF);
+            iron(ctx, x, y, KEY_W, KEY_H, hover ? 0xFF6A6D75 : 0xFF55585F, 0xFF35363B, 1);
+            if (hover) frame(ctx, x, y, KEY_W, KEY_H, TEAL);
+            bolt(ctx, x + 3, y + 10, 0xFF8E9098);
+            bolt(ctx, x + KEY_W - 6, y + 10, 0xFF8E9098);
             int color = i == 9 ? RED : i == 11 ? (full ? GREEN : DIM) : TEXT;
             text(ctx, textRenderer, KEYS[i], x + (KEY_W - textRenderer.getWidth(KEYS[i])) / 2, y + 8, color);
         }

@@ -20,6 +20,8 @@ import org.joml.Vector3f;
 public final class CameraSpawns {
     private static final Gson JSON = new Gson();
     public record Placement(double x, double y, double z, float yaw, float pitch, String profile) {}
+    private static final String HEAD = "{\"id\":[2080793942,-524468218,-1541115779,1949756395],"
+            + "\"properties\":[{\"name\":\"textures\",\"value\":\"eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvMTQ0MjJhODJjODk5YTljMTQ1NDM4NGQzMmNjNTRjNGFlN2ExYzRkNzI0MzBlNmU0NDZkNTNiOGIzODVlMzMwIn19fQ==\"}]}";
     private final Game game;
     public CameraSpawns(Game game) { this.game = game; }
 
@@ -65,12 +67,13 @@ public final class CameraSpawns {
                 view.addCommandTag("maniac_cam_" + number);
                 world.spawnEntity(view);
                 ItemStack head = new ItemStack(net.minecraft.item.Items.PLAYER_HEAD);
-                var profile = ProfileComponent.CODEC.parse(JsonOps.INSTANCE,
-                        com.google.gson.JsonParser.parseString(p.profile())).getOrThrow();
-                head.set(DataComponentTypes.PROFILE, profile);
-                Vec3d headPos = pos.subtract(Vec3d.fromPolar(p.pitch(), p.yaw()).multiply(0.35));
+                head.set(DataComponentTypes.PROFILE, ProfileComponent.CODEC.parse(JsonOps.INSTANCE,
+                        com.google.gson.JsonParser.parseString(HEAD)).getOrThrow());
+                Vec3d headPos = pos.subtract(Vec3d.fromPolar(p.pitch(), p.yaw()).multiply(0.45));
                 Ents.display(world, headPos, head, ModelTransformationMode.NONE, p.yaw(), null,
-                        new Quaternionf().rotateX((float) Math.toRadians(p.pitch())), new Vector3f(0.65f));
+                        new Quaternionf().rotateX((float) Math.toRadians(p.pitch()))
+                                .mul(new Quaternionf(-0.15860552f, 0.25140426f, 0.030394338f, 0.95431465f)),
+                        new Vector3f(1.0000045f, 1.0000049f, 1.0000046f));
             } catch (RuntimeException exception) {
                 org.slf4j.LoggerFactory.getLogger("maniac/cameras").warn("Invalid camera {}", entry.getKey(), exception);
             }

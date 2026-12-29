@@ -131,7 +131,7 @@ public final class Game {
         // traps
         public int[] bearCd = new int[2], wireCd = new int[2]; Vec3d wireA; int wirePending;
         public int shock, down; public boolean overweight;
-        public int hbTier, hbT;
+        public int hbTier, hbT, redTier;
         public String name = "";
         // shop upgrades (copied at round start)
         public int staminaRegenPct, instinctPct, tenacityLvl, trapmasterLvl; public double sprintAttr, adrenalinePct; double regenCarry; public boolean survivorSide;
@@ -420,7 +420,7 @@ public final class Game {
         Ents.wipe(w);
         objs.clear(); traps.clear(); cameras.clear(); grenades.clear();
         safeZonePrevious.clear();
-        blackout = false; blackoutCd = 0; rubilnikModels.clear(); itemsGlow = 0;
+        CopperLights.setDark(world(), false); blackout = false; blackoutCd = 0; rubilnikModels.clear(); itemsGlow = 0;
         huntLeft = policeLeft = endTimer = 0;
         for (BlockPos pos : fires.keySet()) {
             BlockState b = w.getBlockState(pos);
@@ -1017,6 +1017,7 @@ public final class Game {
     // ============================================================ blackout
     void startBlackout() {
         blackout = true;
+        CopperLights.setDark(world(), true);
         setRubilnikModel("rubilnik_off");
         for (ServerPlayerEntity p : online()) {
             Role r = role(p);
@@ -1036,6 +1037,7 @@ public final class Game {
         if (!blackout) return;
         blackout = false;
         blackoutCd = 90 * 20;
+        CopperLights.setDark(world(), false);
         setRubilnikModel("rubilnik_on");
         for (ServerPlayerEntity p : online()) {
             p.removeStatusEffect(StatusEffects.DARKNESS);
@@ -1558,6 +1560,7 @@ public final class Game {
     void tickHeartbeat(ServerPlayerEntity p, PState s) {
         double best = Double.MAX_VALUE;
         for (ServerPlayerEntity m : withRole(Role.MANIAC)) best = Math.min(best, m.squaredDistanceTo(p));
+        s.redTier = best < 4 * 4 ? 3 : best < 7 * 7 ? 2 : best < 10 * 10 ? 1 : 0;
         int tier = best < 8 * 8 ? 3 : best < 16 * 16 ? 2 : best < 26 * 26 ? 1 : 0;
         if (tier == 0) { s.hbTier = 0; s.hbT = 0; return; }
         if (s.hbT > 0) s.hbT -= 5;
@@ -1759,7 +1762,7 @@ public final class Game {
         ServerPlayNetworking.send(p, new Net.Hud(ph, (byte) s.role.ordinal(), p.getHealth(), p.getMaxHealth(), s.stamina, staminaMax(s),
                 left, phase == Phase.HUNT ? cfg.huntSeconds * 20 : phase == Phase.POLICE ? cfg.policeHuntSeconds * 20 : 0,
                 withRole(Role.PEACEFUL).size(), withRole(Role.ESCAPED).size(), withRole(Role.DEAD).size(), withRole(Role.POLICE).size(),
-                chips(s), hold, s.holdKey == null ? "" : s.holdLabel, (byte) s.hbTier,
+                chips(s), hold, s.holdKey == null ? "" : s.holdLabel, (byte) s.redTier,
                 s.camIdx, s.camTime, cameras.size(), survivor ? carriedWeight(p) : 0, cfg.capacity, flags));
     }
 

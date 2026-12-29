@@ -44,6 +44,34 @@ public final class ModBlocks {
     public static final BlockEntityType<CompositeModel2BlockEntity> COMPOSITE_MODEL_2_ENTITY = Registry.register(
             Registries.BLOCK_ENTITY_TYPE, ID_2, FabricBlockEntityTypeBuilder
                     .create(CompositeModel2BlockEntity::new, COMPOSITE_MODEL_2).build());
+    private static final Identifier ID_3 = Identifier.of("maniac", "composite_model_3");
+    private static final Identifier PART_ID_3 = Identifier.of("maniac", "composite_model_3_part");
+    public static final Block COMPOSITE_MODEL_3 = Registry.register(Registries.BLOCK, ID_3,
+            new CompositeModel3Block(AbstractBlock.Settings.create().registryKey(RegistryKey.of(RegistryKeys.BLOCK, ID_3))
+                    .strength(2.5f).sounds(BlockSoundGroup.METAL).nonOpaque().dynamicBounds().pistonBehavior(PistonBehavior.BLOCK)));
+    public static final Block COMPOSITE_MODEL_3_PART = Registry.register(Registries.BLOCK, PART_ID_3,
+            new CompositeModel3PartBlock(AbstractBlock.Settings.create().registryKey(RegistryKey.of(RegistryKeys.BLOCK, PART_ID_3))
+                    .strength(2.5f).sounds(BlockSoundGroup.METAL).nonOpaque().dynamicBounds().dropsNothing()
+                    .pistonBehavior(PistonBehavior.BLOCK)));
+    public static final Item COMPOSITE_MODEL_3_ITEM = Registry.register(Registries.ITEM, ID_3,
+            new BlockItem(COMPOSITE_MODEL_3, new Item.Settings().registryKey(RegistryKey.of(RegistryKeys.ITEM, ID_3))));
+    public static final BlockEntityType<CompositeModel3BlockEntity> COMPOSITE_MODEL_3_ENTITY = Registry.register(
+            Registries.BLOCK_ENTITY_TYPE, ID_3, FabricBlockEntityTypeBuilder
+                    .create(CompositeModel3BlockEntity::new, COMPOSITE_MODEL_3).build());
+    private static final Identifier ID_4 = Identifier.of("maniac", "composite_model_4");
+    private static final Identifier PART_ID_4 = Identifier.of("maniac", "composite_model_4_part");
+    public static final Block COMPOSITE_MODEL_4 = Registry.register(Registries.BLOCK, ID_4,
+            new CompositeModel4Block(AbstractBlock.Settings.create().registryKey(RegistryKey.of(RegistryKeys.BLOCK, ID_4))
+                    .strength(2.5f).sounds(BlockSoundGroup.METAL).nonOpaque().dynamicBounds().pistonBehavior(PistonBehavior.BLOCK)));
+    public static final Block COMPOSITE_MODEL_4_PART = Registry.register(Registries.BLOCK, PART_ID_4,
+            new CompositeModel4PartBlock(AbstractBlock.Settings.create().registryKey(RegistryKey.of(RegistryKeys.BLOCK, PART_ID_4))
+                    .strength(2.5f).sounds(BlockSoundGroup.METAL).nonOpaque().dynamicBounds().dropsNothing()
+                    .pistonBehavior(PistonBehavior.BLOCK)));
+    public static final Item COMPOSITE_MODEL_4_ITEM = Registry.register(Registries.ITEM, ID_4,
+            new BlockItem(COMPOSITE_MODEL_4, new Item.Settings().registryKey(RegistryKey.of(RegistryKeys.ITEM, ID_4))));
+    public static final BlockEntityType<CompositeModel4BlockEntity> COMPOSITE_MODEL_4_ENTITY = Registry.register(
+            Registries.BLOCK_ENTITY_TYPE, ID_4, FabricBlockEntityTypeBuilder
+                    .create(CompositeModel4BlockEntity::new, COMPOSITE_MODEL_4).build());
 
     private ModBlocks() {}
 
@@ -51,6 +79,8 @@ public final class ModBlocks {
         ItemGroupEvents.modifyEntriesEvent(ItemGroups.FUNCTIONAL).register(entries -> {
             entries.add(COMPOSITE_MODEL_ITEM);
             entries.add(COMPOSITE_MODEL_2_ITEM);
+            entries.add(COMPOSITE_MODEL_3_ITEM);
+            entries.add(COMPOSITE_MODEL_4_ITEM);
         });
     }
 }
